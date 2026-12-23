@@ -1,0 +1,306 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  # spec: .github/workflows/pins-bot.yml -- its push to a Renovate branch, made with the pins-bot App's
+  #       token, updates that branch's pull request, so this trigger builds the pinned head
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      local_release:
+        description: "Cut a -mavericks.(N+1) repackage of the current upstream"
+        type: boolean
+        default: false
+      reconcile:
+        description: "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# spec: shipyard SKILL.md "Release workflow" -- a run that can publish is alone in its group
+concurrency:
+  group: >-
+    release-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.ver.outputs.full }}
+      publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
+      as_main_publish: ${{ steps.ver.outputs.as_main_publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - id: ver
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # spec: SKILL.md "A release is a declared state, not an event" -- one decision for push, dispatch
+          #       and reconcile alike (shipyard QUEUE 230, release-decision.sh)
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product ghidra --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
+          as_main_publish=no
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # spec: shipyard SKILL.md "A green PR means merging it publishes" -- hold the PR to what main
+            #       would decide for its merge, so a merge that publishes cannot fail on main
+            sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product ghidra --repo "$GITHUB_REPOSITORY" --as-main > "$RUNNER_TEMP/as-main"
+            cat "$RUNNER_TEMP/as-main"
+            as_main_version="$(sed -n 's/^as_main_version=//p' "$RUNNER_TEMP/as-main")"
+            as_main_mode="$(sed -n 's/^as_main_mode=//p' "$RUNNER_TEMP/as-main")"
+            as_main_publish="$(sed -n 's/^as_main_publish=//p' "$RUNNER_TEMP/as-main")"
+            sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product ghidra --version "$as_main_version" \
+              --sha "$GITHUB_SHA" --mode "$as_main_mode" --publishing no --if-merged-publishes "$as_main_publish"
+          else
+            sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product ghidra --version "$full" \
+              --sha "$GITHUB_SHA" --publishing "$rel" --mode "$mode"
+          fi
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; echo "as_main_publish=$as_main_publish"; } >> "$GITHUB_OUTPUT"
+          echo "version=$full publish=$rel"
+      - name: The release notes generate
+        env:
+          V: ${{ steps.ver.outputs.full }}
+        run: |
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" --product Ghidra \
+            --min-os 10.9.5 --out "$RUNNER_TEMP/RELEASE_NOTES.md"
+      - name: Ingredient pins are well declared
+        run: sh "$SHIPYARD_SCRIPTS/check-ingredient-pins.sh"
+
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: ZIP, ZIP_SHA256 and DIGEST are what TAG's release and tag say (DIGEST is the commit TAG peels to)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/pin-ghidra.sh --check
+      - name: The pinned tarball is DIGEST's tree, file for file, and its SHA-256 is SRC_SHA256
+        run: sh scripts/pin-source-tarball.sh --check
+
+  build:
+    needs: [version-check, source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      V: ${{ needs.version-check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Build out of tree
+        run: |
+          {
+            echo "MAVERICKS_BUILD_ROOT=$RUNNER_TEMP/mm-build"
+            echo "DIST=$RUNNER_TEMP/dist"
+          } >> "$GITHUB_ENV"
+      - name: Pinned LLVM readers for the Mach-O checks
+        run: |
+          set -eu
+          cl="$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" components/clang22)"
+          {
+            echo "LIPO=$cl/bin/llvm-lipo"
+            echo "OTOOL=$cl/bin/llvm-otool"
+            echo "NM=$cl/bin/llvm-nm"
+            echo "STRINGS=$cl/bin/llvm-strings"
+          } >> "$GITHUB_ENV"
+      - name: Pin the version the version-check job resolved
+        run: printf '%s\n' "$V" > VERSION
+      - name: Record the pre-build tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
+      - name: Fetch the pinned release zip and source, each verified against its pin
+        run: |
+          set -eu
+          sh build/fetch-ghidra.sh "$RUNNER_TEMP/fetch" > "$RUNNER_TEMP/fetched"
+          cat "$RUNNER_TEMP/fetched"
+          src="$(sed -n 's/^src=//p' "$RUNNER_TEMP/fetched")"
+          [ -d "$src" ] || { echo "::error::build/fetch-ghidra.sh named no source tree"; exit 1; }
+          echo "GHIDRA_SRC=$src" >> "$GITHUB_ENV"
+      - name: Cross-build the five natives for x86_64 Mac OS X 10.9
+        run: |
+          set -eu
+          sh build/build-natives.sh "$GHIDRA_SRC" "$RUNNER_TEMP/natives"
+          echo "GHIDRA_NATIVES=$RUNNER_TEMP/natives" >> "$GITHUB_ENV"
+      - name: Package the standalone archive, then the pkg derived from it
+        run: |
+          set -eu
+          sh build/package.sh "$DIST"
+          echo "GHIDRA_DIST=$DIST" >> "$GITHUB_ENV"
+      - name: Release notes
+        run: |
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" --product Ghidra \
+            --min-os 10.9.5 --out "$DIST/RELEASE_NOTES.md"
+      - name: Record the declared state in the notes
+        run: |
+          set -eu
+          digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+          sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$DIST/RELEASE_NOTES.md" --digest "$digest"
+      - name: Sign the pkg and write its feed
+        if: needs.version-check.outputs.publish == 'yes'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY is not visible to this repo"; exit 1; }
+          sh "$SHIPYARD_SCRIPTS/sign_and_appcast.sh" --product ghidra --feed-dir "$DIST" \
+            --channel-title "Ghidra for Mavericks" --version "$V" \
+            --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$V/ghidra-$V.pkg" \
+            --notes-file "$DIST/RELEASE_NOTES.md" --pkg "$DIST/ghidra-$V.pkg" --min-os 10.9.5
+      - name: The feed is an upgrade
+        if: needs.version-check.outputs.publish == 'yes'
+        run: sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast "$DIST/ghidra.xml" --version "$V"
+      - name: Unsigned stand-in feed (never published)
+        if: needs.version-check.outputs.publish != 'yes'
+        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" "$DIST" "$V"
+      - name: Artifact conformance, on the notes and feed this run ships
+        run: |
+          set -eu
+          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$V" "$GITHUB_WORKSPACE")"
+          [ -n "$facts" ] || { echo "::error::artifact-facts.sh printed nothing"; exit 1; }
+          printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+      # spec: tests/natives-drift-test.sh, tests/natives-test.sh and tests/package-test.sh -- each skips
+      #       without GHIDRA_SRC, GHIDRA_NATIVES or GHIDRA_DIST, which the steps above export
+      - name: The repo's tests
+        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
+      - name: The build must not have written into the source tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mavergreen-ghidra
+          path: |
+            ${{ runner.temp }}/dist/*.pkg
+            ${{ runner.temp }}/dist/*-macos-x86_64.tar.gz
+            ${{ runner.temp }}/dist/build-info-*.txt
+            ${{ runner.temp }}/dist/*.xml
+            ${{ runner.temp }}/dist/RELEASE_NOTES.md
+
+  on-mavericks:
+    needs: [version-check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with: { name: mavergreen-ghidra, path: dist }
+      - name: The products the pkg requires, at their latest releases, fetched for a bare 10.9 guest in install order
+        env:
+          V: ${{ needs.version-check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          rm -f dist/*.tar.gz
+          sh scripts/fetch-requires.sh "dist/ghidra-$V.pkg" deps
+      - name: Install the pkg and what it requires on Mac OS X 10.9, and decompile with the installed Ghidra
+        uses: Mavergreen/mavericks-vm@v1
+        env:
+          GHIDRA_VERSION: ${{ needs.version-check.outputs.version }}
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          envs: GHIDRA_VERSION
+          cpu: '4'
+          mem: '8192'
+          copyback: false
+          run: |
+            sw_vers
+            sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
+            sh deps/install.sh || { echo "installing what the pkg requires failed"; exit 1; }
+            sudo -n /usr/sbin/installer -pkg "dist/ghidra-$GHIDRA_VERSION.pkg" -target / || { echo "installer refused the pkg"; exit 1; }
+            s=0
+            sh tests/smoke-mavericks.sh "$GHIDRA_VERSION" || s=$?
+            [ "$s" -eq 0 ] || { echo "tests/smoke-mavericks.sh exited $s (77, a skip, is a failure here)"; exit 1; }
+
+  on-mavericks-gui:
+    needs: [version-check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with: { name: mavergreen-ghidra, path: dist }
+      - name: The products the pkg requires, at their latest releases, fetched for a bare 10.9 guest in install order
+        env:
+          V: ${{ needs.version-check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          rm -f dist/*.tar.gz
+          sh scripts/fetch-requires.sh "dist/ghidra-$V.pkg" deps
+      # spec: .superpowers/specs/2026-12-22-ghidra-design.md "Acceptance on 10.9" -- the app starts, as
+      #       Finder starts it, from the root-owned installed tree, in a desktop session
+      - name: Install the pkg and what it requires on Mac OS X 10.9, and start the installed app in an Aqua session
+        uses: Mavergreen/mavericks-vm@v1
+        env:
+          GHIDRA_VERSION: ${{ needs.version-check.outputs.version }}
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          envs: GHIDRA_VERSION
+          aqua-session: true
+          cpu: '4'
+          mem: '8192'
+          copyback: false
+          run: |
+            sw_vers
+            sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
+            sh deps/install.sh || { echo "installing what the pkg requires failed"; exit 1; }
+            sudo -n /usr/sbin/installer -pkg "dist/ghidra-$GHIDRA_VERSION.pkg" -target / || { echo "installer refused the pkg"; exit 1; }
+            s=0
+            /usr/local/bin/guest-macosx-aqua sh tests/smoke-gui-mavericks.sh "$GHIDRA_VERSION" || s=$?
+            [ "$s" -eq 0 ] || { echo "tests/smoke-gui-mavericks.sh exited $s (77, a skip, is a failure here)"; exit 1; }
+
+  scan:
+    needs: [version-check, build]
+    if: always() && (needs.version-check.outputs.publish == 'yes' || needs.version-check.outputs.as_main_publish == 'yes')
+    permissions: { actions: read, contents: read }
+    uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
+    with: { artifact: mavergreen-ghidra }
+    secrets: { SPARKLE_PRIVATE_KEY: "${{ secrets.SPARKLE_PRIVATE_KEY }}" }
+
+  publish:
+    needs: [version-check, source, build, on-mavericks, on-mavericks-gui, scan]
+    if: needs.version-check.outputs.publish == 'yes'
+    permissions: { contents: write }
+    uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
+    with: { product: ghidra, version: "${{ needs.version-check.outputs.version }}", release-mode: "${{ needs.version-check.outputs.mode }}", artifact: mavergreen-ghidra }
+
+  retry:
+    needs: [version-check, publish]
+    if: always() && (needs.publish.result == 'failure' || (needs.publish.result == 'skipped' && needs.version-check.outputs.publish == 'yes'))
+    permissions: { contents: read, actions: write }
+    uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
+    with: { version: "${{ needs.version-check.outputs.version }}", publish-result: "${{ needs.publish.result }}", publishing: "${{ needs.version-check.outputs.publish }}" }
+
+  required:
+    name: required (release)
+    if: always()
+    needs: [version-check, source, build, on-mavericks, on-mavericks-gui, scan, publish, retry]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with: { needs: "${{ toJSON(needs) }}" }

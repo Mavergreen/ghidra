@@ -123,6 +123,33 @@ refused "a TAG that is no release tag" "not a Ghidra release tag"
 good; grep -v '^DIGEST=' "$V" > "$T/p"; cp "$T/p" "$V"; cp "$V" "$T/before"
 refused "a pin file without DIGEST" "DIGEST="
 
+echo "-- --check writes nothing, downloads no zip, and names each stale pin"
+current() {  # current <ZIP> <ZIP_SHA256> <DIGEST>
+  printf 'REPO=https://github.com/NationalSecurityAgency/ghidra\nTAG=Ghidra_9.9_build\nZIP=%s\nZIP_SHA256=%s\nDIGEST=%s\nSRC_SHA256=%s\n' \
+    "$1" "$2" "$3" "$Z" > "$V"
+  cp "$V" "$T/before"
+}
+checked() {  # checked <what> <exit> <text the message holds>...
+  run --check; [ "$rc" = "$2" ] || fail "$1: exit $rc, not $2: $(cat "$T/out")"
+  _w="$1"; shift 2
+  for m in "$@"; do grep -qF -- "$m" "$T/out" || fail "$_w: did not say [$m]: $(cat "$T/out")"; done
+  cmp -s "$T/before" "$V" || fail "$_w: changed the pin file: $(cat "$V")"
+  clean "$_w"
+}
+mv "$D/$ZIPN" "$T/gone"
+good; current "$ZIPN" "$H" "$C"
+checked "--check on current pins" 0 "are TAG Ghidra_9.9_build's"
+good; current "$ZIPN" "$H" "$O"
+checked "--check, a stale DIGEST" 3 "DIGEST is $O, but tag Ghidra_9.9_build peels to $C"
+good; current old.zip "$Z" "$C"
+checked "--check, a stale ZIP and ZIP_SHA256" 3 "ZIP is old.zip, but" "ZIP_SHA256 is $Z, but release Ghidra_9.9_build's body says $H"
+good; ref tag "$O"; printf '{"object":{"type":"commit","sha":"%s"}}\n' "$C" > "$A/git/tags/$O"; current "$ZIPN" "$H" "$O"
+checked "--check, an annotated tag peeled" 3 "peels to $C"
+good; release "$(body "$H")" "$ZIPN" extra.zip; current "$ZIPN" "$H" "$C"
+checked "--check, two .zip assets" 1 "2 .zip assets"
+run --check --check; [ "$rc" = 2 ] || fail "--check twice: exit $rc, not 2"
+mv "$T/gone" "$D/$ZIPN"
+
 echo "-- the token goes to api.github.com alone, and not on a command line"
 cat > "$T/bin/curl" <<STUB
 #!/bin/sh

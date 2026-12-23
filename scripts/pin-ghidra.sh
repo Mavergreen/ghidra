@@ -1,18 +1,26 @@
 #!/bin/sh
 # platform: host-agnostic
-#   usage: sh scripts/pin-ghidra.sh
+#   usage: sh scripts/pin-ghidra.sh [--check]
 #          Fills the pins Renovate cannot compute, from components/ghidra/version's TAG: ZIP (the
 #          release's one .zip asset), ZIP_SHA256 (the release body's SHA-256: line, only once the
 #          downloaded asset hashes to it), DIGEST (the commit the tag peels to), then SRC_SHA256
-#          (scripts/pin-source-tarball.sh). Any failure leaves the file as it was.
+#          (scripts/pin-source-tarball.sh). Any failure leaves the file as it was. --check writes
+#          nothing and downloads no zip: it fails when ZIP, ZIP_SHA256 (as the release body states it)
+#          or DIGEST is not what TAG's release and tag say, naming each.
 #          Made for the pins bot's Linux runner: it needs jq and curl, beside shipyard.
 #          GH_TOKEN, when set, authenticates the api.github.com requests. GHIDRA_API_URL replaces
 #          https://api.github.com/repos/<owner>/<repo>, and GHIDRA_RELEASES_URL replaces
 #          $REPO/releases/download, as in build/fetch-ghidra.sh.
-#          Exits: 0 the pins are written or current; 1 any failure; 2 usage; 130/143 on INT/TERM.
+#          Exits: 0 the pins are written or current; 3 --check found a stale pin; 1 any failure;
+#          2 usage; 130/143 on INT/TERM.
 # spec: tests/pin-ghidra-test.sh
 set -eu
-[ $# -eq 0 ] || { echo "usage: sh scripts/pin-ghidra.sh" >&2; exit 2; }
+CHECK=0
+case "$#:${1:-}" in
+  0:) ;;
+  1:--check) CHECK=1 ;;
+  *) echo "usage: sh scripts/pin-ghidra.sh [--check]" >&2; exit 2 ;;
+esac
 T=""; NEW=""; RESTORE=0; want=""
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PINFILE="$HERE/components/ghidra/version"
@@ -87,6 +95,16 @@ while :; do
     *) fail "tag $TAG does not peel to a commit: it names a $type" ;;
   esac
 done
+
+if [ "$CHECK" = 1 ]; then
+  stale=""
+  [ "$(pin ZIP)" = "$ZIP" ] || stale="$stale ZIP is $(pin ZIP), but release $TAG's .zip asset is $ZIP;"
+  [ "$(pin ZIP_SHA256)" = "$stated" ] || stale="$stale ZIP_SHA256 is $(pin ZIP_SHA256), but release $TAG's body says $stated;"
+  [ "$(pin DIGEST)" = "$DIGEST" ] || stale="$stale DIGEST is $(pin DIGEST), but tag $TAG peels to $DIGEST;"
+  [ -z "$stale" ] || { echo "pin-ghidra: components/ghidra/version:$stale run sh scripts/pin-ghidra.sh and commit it" >&2; finish 3; }
+  echo "components/ghidra/version: ZIP, ZIP_SHA256 and DIGEST are TAG $TAG's"
+  finish 0
+fi
 
 url="${GHIDRA_RELEASES_URL:-$REPOURL/releases/download}/$TAG/$ZIP"
 echo "==> ZIP_SHA256: $url"

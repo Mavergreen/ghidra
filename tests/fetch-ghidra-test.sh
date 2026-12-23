@@ -19,7 +19,7 @@ ZIP=ghidra_9.9_PUBLIC_20000101.zip
 
 mkdir -p "$T/src/ghidra-$C" "$T/codeload/NationalSecurityAgency/ghidra/tar.gz" "$T/releases/Ghidra_9.9_build"
 echo source > "$T/src/ghidra-$C/file.txt"
-( cd "$T/src" && tar cf - "ghidra-$C" | gzip -n > "$T/codeload/NationalSecurityAgency/ghidra/tar.gz/$C" )
+( cd "$T/src" && tar cf - "ghidra-$C" | gzip -n > "$T/codeload/NationalSecurityAgency/ghidra/tar.gz/$C" ) || exit 1
 mkzip() {  # mkzip <application.version>
   rm -rf "$T/z" "$T/releases/Ghidra_9.9_build/$ZIP" "$T/cache"
   mkdir -p "$T/z/ghidra_9.9_PUBLIC/Ghidra"

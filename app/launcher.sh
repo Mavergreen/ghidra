@@ -2,7 +2,7 @@
 # platform: host-agnostic
 #   usage: the bundle's CFBundleExecutable, Contents/MacOS/launcher
 # spec: tests/app-test.sh
-# spec: upstream's ghidraRun passes these arguments with bg, which leaves java running and exits; fg
+# spec: build/make-app.sh -- upstream's ghidraRun passes these arguments with bg, which leaves java running and exits; fg
 #       keeps this process for as long as Ghidra runs.
 # spec: finding a JDK is left to Ghidra's own support/launch.sh.
 set -eu

@@ -45,6 +45,7 @@ tree() {  # tree <dir>
 }
 
 ( umask 077; tree "$T/staged tree" )
+[ $? -eq 0 ] || fail "staging the tree failed"
 ( umask 077; sh "$REPO/build/make-app.sh" "$T/staged tree" "$T/root dir" 9.9-mavericks.1 ) || fail "make-app failed"
 P="$T/root dir/ghidra-9.9-mavericks.1"
 APP="$P/Mavericks Ghidra.app"
@@ -132,7 +133,7 @@ chunk() { { printf '%s' "$1"; be32 $(($(wc -c < "$2") + 8)); cat "$2"; }; }
 mkdir "$T/Applications dir"
 mv "$APP" "$T/Applications dir/"
 runs_tree "$T/Applications dir/Mavericks Ghidra.app"
-# spec: the pkg repoints bin/ links to absolute paths into the moved app.
+# spec: build/package.sh -- the pkg repoints bin/ links to absolute paths into the moved app.
 for c in ghidraRun:ghidraRun analyzeHeadless:support/analyzeHeadless; do
   n=${c%:*}; s=${c#*:}
   ln -sfn "$T/Applications dir/Mavericks Ghidra.app/Contents/Resources/bin/$n" "$P/bin/$n"

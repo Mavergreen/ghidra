@@ -52,3 +52,4 @@ sigar 1.6.4, GhidraServer's YAJSW
 wrapper, which this product does not support.
 
 - on-target:codebrowser: the decompiler window and CodeBrowser are exercised only by hand on the real box; exit: a scripted CodeBrowser smoke in the Aqua session
+- unpinned:scripts/fetch-requires.sh: on-mavericks and on-mavericks-gui install, through it, what the pkg requires (jdk25 and its closure) at its latest release, because that is what a user's install of the pkg brings and a pin would make each jdk25 release rebuild this product; CI only, nothing it fetches ships; exit: the family's package dependency handling at flag day, which installs a dependent product for a 10.9 test job; then this line goes

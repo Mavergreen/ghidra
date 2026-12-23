@@ -20,7 +20,7 @@ for f in ghidraRun support/analyzeHeadless \
   GPL/DMG/data/os/win_x86_32/y "GPL/DMG/data/os/win_x86_64/a b" \
   Ghidra/Features/GhidraServer/os/readme.txt
 do file "$P/$f"; done
-( cd "$T/z" && zip -qr "$T/good.zip" ghidra_9.9_PUBLIC )
+( cd "$T/z" && zip -qr "$T/good.zip" ghidra_9.9_PUBLIC ) || exit 1
 NATIVES="decompile sleigh demangler_gnu_v2_24 demangler_gnu_v2_41 lzfse"
 for n in $NATIVES; do file "$T/natives/$n" "native $n"; chmod 644 "$T/natives/$n"; done
 
@@ -67,10 +67,10 @@ for n in $NATIVES; do
   refused "a missing $n" "$T/good.zip" "$T/short" "$n"
 done
 
-file "$T/none/other/x"; ( cd "$T/none" && zip -qr "$T/none.zip" other )
+file "$T/none/other/x"; ( cd "$T/none" && zip -qr "$T/none.zip" other ) || exit 1
 refused "a zip without ghidra_*_PUBLIC" "$T/none.zip" "$T/natives" "exactly one"
 file "$T/two/ghidra_1_PUBLIC/x"; file "$T/two/ghidra_2_PUBLIC/x"
-( cd "$T/two" && zip -qr "$T/two.zip" ghidra_1_PUBLIC ghidra_2_PUBLIC )
+( cd "$T/two" && zip -qr "$T/two.zip" ghidra_1_PUBLIC ghidra_2_PUBLIC ) || exit 1
 refused "a zip with two ghidra_*_PUBLIC" "$T/two.zip" "$T/natives" "exactly one"
 
 echo "stage-tree-test: PASS"
