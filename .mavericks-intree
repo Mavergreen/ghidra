@@ -1,1 +1,2 @@
 dist/
+UPSTREAM_VERSION    # build/version.sh has build/derive-upstream-version.sh stamp TAG's version here; shipyard's version.sh reads it back; gitignored (the derived pin)
