@@ -103,7 +103,8 @@ since_launch() {
   if [ "$(wc -c < "$LOG")" -lt "$before" ]; then cat "$LOG"; else tail -c "+$((before + 1))" "$LOG"; fi
 }
 
-env -u JAVA_HOME PATH=/usr/bin:/bin open -a "$APP" || fail "open -a $APP failed"
+# platform: 10.9's /usr/bin/env has no -u
+( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ) || fail "open -a $APP failed"
 n=0
 until since_launch | grep -qF "$STARTED"; do
   n=$((n + 1))

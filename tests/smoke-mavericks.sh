@@ -57,8 +57,10 @@ build="$(sed -n 's/.*Runtime Environment (build \([^)]*\)).*/\1/p' "$T/jdk")"
 
 mkdir "$T/proj"
 rc=0
-env -u JAVA_HOME PATH=/usr/bin:/bin "$BIN/analyzeHeadless" "$T/proj" p -import /bin/ls \
-  -scriptPath "$REPO/tests/ghidra_scripts" -postScript DecompileEntry.java > "$T/headless.log" 2>&1 || rc=$?
+# platform: 10.9's /usr/bin/env has no -u
+( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH
+  exec "$BIN/analyzeHeadless" "$T/proj" p -import /bin/ls \
+    -scriptPath "$REPO/tests/ghidra_scripts" -postScript DecompileEntry.java ) > "$T/headless.log" 2>&1 || rc=$?
 grep 'DECOMPILED-' "$T/headless.log" || true
 [ "$rc" = 0 ] || { tail -40 "$T/headless.log" >&2; fail "analyzeHeadless exited $rc"; }
 # platform: analyzeHeadless exits 0 when a post-script throws, so only the script's own line is proof
