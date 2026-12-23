@@ -4,8 +4,9 @@ name: pins-bot
 #       A Ghidra bump's Renovate PR moves TAG alone. ZIP, ZIP_SHA256, DIGEST and SRC_SHA256 are the pins
 #       Renovate cannot compute, so this fills them on Renovate's own branch, in two jobs: pins
 #       (contents: read) reads upstream's bytes, never beside a token that can write; push touches none,
-#       and writes with the pins-bot App's token (contents: write alone), so the push starts release.yml
-#       like any push, and that run's build is the required check on the new head.
+#       and writes with the pins-bot App's token (contents: write alone), so the push updates the Renovate
+#       pull request, which starts release.yml (pull_request synchronize; its push trigger is
+#       main's alone), and that run's build is the required check on the new head.
 
 on:
   push:

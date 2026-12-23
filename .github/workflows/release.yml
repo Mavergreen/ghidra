@@ -145,7 +145,7 @@ jobs:
       - name: Release notes
         run: |
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" --product Ghidra \
-            --min-os 10.9.5 --out "$DIST/RELEASE_NOTES.md"
+            --min-os 10.9.5 --standalone "$DIST/ghidra-$V-macos-x86_64.tar.gz" --out "$DIST/RELEASE_NOTES.md"
       - name: Record the declared state in the notes
         run: |
           set -eu

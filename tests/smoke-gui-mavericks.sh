@@ -1,8 +1,9 @@
 #!/bin/sh
 # platform: macOS-only -- it starts the installed app in the Aqua session of Mac OS X 10.9
 #   usage: sh tests/smoke-gui-mavericks.sh VERSION
-#          Opens Mavericks Ghidra VERSION as Finder does, waits for the front end, fails on any ERROR
-#          or Exception it logged, and quits it. GHIDRA_APP points it at another copy of the app. The
+#          Opens Mavericks Ghidra VERSION as Finder does, waits for the front end, checks that the Dock
+#          shows its java alone, named Ghidra and given the app's icon, fails on any ERROR or Exception
+#          it logged, and quits it. GHIDRA_APP points it at another copy of the app. The
 #          user's preferences and java_home.save are set aside for the run and put back after it.
 #          Exit 77 off Darwin 13, without an Aqua session, or without VERSION.
 set -eu
@@ -116,9 +117,10 @@ since_launch | grep -F "$STARTED"
 JPID="$(java_pid)"; LPID="$(launcher_pid)"
 alive "$JPID" || fail "found no java process of $APPREAL"
 sleep 15
+alive "$JPID" || { since_launch | tail -40 >&2; fail "Ghidra's java $JPID died within 15 s of the front end starting"; }
 
 if ps eww -o command= -p "${LPID:-$JPID}" | grep -q ' JAVA_HOME='; then fail "the app was started with JAVA_HOME set"; fi
-command="$(ps ww -o command= -p "$JPID")"
+command="$(ps ww -o command= -p "$JPID")" || fail "Ghidra's java $JPID died while the smoke read its command"
 java="${command%% *}"
 say "JVM: $java (launch.sh found and saved: $(cat "$SETTINGS/java_home.save" 2>/dev/null || echo none))"
 "$java" -version > "$T/ran" 2>&1 || fail "$java -version failed"
@@ -128,12 +130,20 @@ say "launcher pid ${LPID:-none}, arguments after ghidra.GhidraRun: launcher [$( 
 
 # platform: AppleScript's "background only is false" is what has a Dock icon; asking for one property of
 #           all of them at once, because indexing them one by one failed (-1719) in a 10.9 run
-if ids="$(osascript -e 'tell application "System Events" to get unix id of every process whose background only is false' 2>&1)"; then
-  ours="$(printf '%s\n' "$ids" | tr ', ' '\n\n' | grep -x -e "$JPID" -e "${LPID:-0}" | tr '\n' ' ' || true)"
-  say "Dock processes of the app: $(echo $ours | wc -w | tr -d ' ') (pids $ours)"
-else
-  say "Dock processes not counted: $ids"
-fi
+ids="$(osascript -e 'tell application "System Events" to get unix id of every process whose background only is false' 2>&1)" \
+  || fail "System Events did not list the Dock's processes: $ids"
+ours="$(printf '%s\n' "$ids" | tr ', ' '\n\n' | grep -x -e "$JPID" -e "${LPID:-0}" | tr '\n' ' ' || true)"
+set -- $ours
+# spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "one Dock icon, named Ghidra, with the app's
+#       icon, not a second generic java icon"
+[ $# -eq 1 ] && [ "$1" = "$JPID" ] || fail "the launch has $# Dock processes (pids $ours), not java $JPID alone"
+label="$(lsappinfo info -only LSDisplayName "$JPID")" || fail "lsappinfo cannot read java $JPID"
+[ "$label" = '"LSDisplayName"="Ghidra"' ] || fail "the Dock names java $JPID $label, not Ghidra"
+ps eww -o command= -p "$JPID" | grep -qF -- "-Xdock:icon=$MATCH/Contents/Resources/ghidra.icns" \
+  || fail "java $JPID was not given the app's icon with -Xdock:icon"
+say "Dock: one process, java $JPID, $label, -Xdock:icon from the app"
+
+alive "$JPID" || { since_launch | tail -40 >&2; fail "Ghidra's java $JPID died before the smoke stopped it"; }
 
 stop_ghidra || fail "Ghidra did not exit within 60 s of SIGTERM to java $JPID"
 since_launch > "$T/log"

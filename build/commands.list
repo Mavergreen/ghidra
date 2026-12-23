@@ -1,0 +1,17 @@
+# Upstream's launchers that bin/ exports, one name per line: ghidraRun is the tree's own, every other
+# is support/<name>. app/command.sh's case lists the same names.
+# spec: .superpowers/specs/2026-12-22-ghidra-design.md "ghidraRun, support/analyzeHeadless and the other
+#       launchers are linked into bin/"; left out: support/pyghidraRun* (PyGhidra is a follow-on),
+#       support/bsim_ctl (it runs a PostgreSQL that support/make-postgres.sh must first build inside the
+#       root-owned tree), support/launch.sh (the others' back end) and server/ (GhidraServer as a
+#       service is a non-goal)
+ghidraRun
+analyzeHeadless
+bsim
+buildGhidraJar
+convertStorage
+ghidraClean
+ghidraDebug
+jshellRun
+sleigh
+updateServerAllowList

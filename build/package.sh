@@ -14,6 +14,9 @@ MAVERICKS_ROOT=$TOP; export MAVERICKS_ROOT
 fail() { echo "package: $*" >&2; exit 1; }
 [ $# -eq 1 ] || { echo "usage: sh build/package.sh DIST" >&2; exit 2; }
 umask 022
+# spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "Requires jdk25 (...; the floor is the release
+#       this product is first accepted with)"
+REQUIRES='jdk25>=25.0.5.1-mavericks.23'
 mkdir -p "$1"
 DIST="$(cd "$1" && pwd)"
 . "$SELF/msc.sh"
@@ -59,7 +62,8 @@ sh "$SELF/make-app.sh" "$work/tree" "$work/made" "$V" || fail "build/make-app.sh
 root=$work/root
 mkdir -p "$root/Applications" "$root/usr/local/mavergreen/ghidra/bin"
 mv "$work/made/ghidra-$V/$app" "$root/Applications/$app"
-for c in ghidraRun analyzeHeadless; do
+commands="$(grep -v '^#' "$TOP/build/commands.list")" || fail "cannot read build/commands.list"
+for c in $commands; do
   ln -s "/Applications/$app/Contents/Resources/bin/$c" "$root/usr/local/mavergreen/ghidra/bin/$c"
 done
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$root" ghidra "$V" x86_64 "$SA" >&2 || fail "stage_standalone.sh failed"
@@ -71,10 +75,10 @@ updater="$(sh "$SHIPYARD_SCRIPTS/build_updater.sh" --product ghidra --display-na
   || fail "build_updater.sh failed"
 
 staged=$work/staged
-sh "$SHIPYARD_SCRIPTS/stage_pkg_from_archive.sh" --repo "$TOP" --requires jdk25 \
+sh "$SHIPYARD_SCRIPTS/stage_pkg_from_archive.sh" --repo "$TOP" --requires "$REQUIRES" \
   "$SA" "$TOP/packaging/ghidra.standalone-bundled" "$staged" >&2 || fail "stage_pkg_from_archive.sh failed"
 sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$staged" --product ghidra --name "Ghidra" --version "$V" \
-  --requires jdk25 --updater-app "$updater" --scripts-out "$work/scripts" >&2 || fail "stage_product.sh failed"
+  --requires "$REQUIRES" --updater-app "$updater" --scripts-out "$work/scripts" >&2 || fail "stage_product.sh failed"
 sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$staged" --identifier dev.mavergreen.ghidra --version "$V" \
   --install-location / --scripts "$work/scripts" --out "$work/ghidra-component.pkg" >&2 || fail "build_component_pkg.sh failed"
 sh "$SHIPYARD_SCRIPTS/set_install_floor.sh" --identifier dev.mavergreen.ghidra --title "Ghidra for Mavericks" \

@@ -12,6 +12,7 @@ DIST="${1:-${GHIDRA_DIST:-}}"
 [ -d "$DIST" ] || fail "no directory $DIST"
 . "$REPO/build/msc.sh"
 PR="$SHIPYARD_SCRIPTS/pkg_read.sh"
+COMMANDS="$(grep -v '^#' "$REPO/build/commands.list")" || fail "cannot read build/commands.list"
 T="$(mktemp -d "${TMPDIR:-/tmp}/package test.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 
@@ -40,7 +41,6 @@ A='Applications/Mavericks Ghidra.app'
 for p in "$A/Contents/Info.plist" \
   "$A/Contents/Resources/ghidra/Ghidra/Features/Decompiler/os/mac_x86_64/decompile" \
   "$A/Contents/Resources/ghidra/Ghidra/Features/Decompiler/os/mac_x86_64/sleigh" \
-  usr/local/mavergreen/ghidra/bin/analyzeHeadless usr/local/mavergreen/ghidra/bin/ghidraRun \
   usr/local/mavergreen/ghidra/mavergreen.plist \
   'Library/Application Support/Mavergreen/ghidra-updater.app/Contents/Info.plist' \
   Library/LaunchAgents/dev.mavergreen.ghidra-updatecheck.plist
@@ -50,10 +50,16 @@ done
 awk -F'\t' '$1 == "usr/local/mavergreen/ghidra/bin/analyzeHeadless" { print $2 }' "$T/list" | grep -q '^120' \
   || fail "bin/analyzeHeadless is not a symlink"
 sh "$PR" payload "$T/x" dev.mavergreen.ghidra "$T/p" './usr/local/mavergreen/ghidra/*' || fail "cannot unpack the product tree"
-want="/$A/Contents/Resources/bin/analyzeHeadless"
-got="$(readlink "$T/p/usr/local/mavergreen/ghidra/bin/analyzeHeadless")"
-[ "$got" = "$want" ] || fail "bin/analyzeHeadless links to '$got', not '$want'"
-grep -q '<string>jdk25</string>' "$T/p/usr/local/mavergreen/ghidra/mavergreen.plist" || fail "the manifest does not require jdk25"
+for c in $COMMANDS; do
+  cut -f1 "$T/list" | grep -qxF -- "usr/local/mavergreen/ghidra/bin/$c" || fail "the payload lacks bin/$c"
+  want="/$A/Contents/Resources/bin/$c"
+  got="$(readlink "$T/p/usr/local/mavergreen/ghidra/bin/$c")"
+  [ "$got" = "$want" ] || fail "bin/$c links to '$got', not '$want'"
+  cut -f1 "$T/list" | grep -qxF -- "$A/Contents/Resources/bin/$c" || fail "the payload lacks the app's bin/$c"
+done
+req="$(sh "$PR" plist "$T/x" requires:0)" || fail "cannot read the manifest's requires:0"
+[ "$req" = 'jdk25>=25.0.5.1-mavericks.23' ] || fail "the manifest requires '$req', not jdk25 at its floor 25.0.5.1-mavericks.23"
+if sh "$PR" plist "$T/x" requires:1 > /dev/null 2>&1; then fail "the manifest requires more than jdk25"; fi
 [ "$(sh "$PR" plist "$T/x" identifier product version | tr '\n' ' ')" = "dev.mavergreen.ghidra ghidra $V " ] \
   || fail "the manifest's identifier, product and version are not dev.mavergreen.ghidra ghidra $V"
 
@@ -67,6 +73,9 @@ do
 done
 bad="$(grep -E '(^|/)mavergreen\.plist$|-updater\.app(/|$)' "$T/entries" | head -1 || true)"
 [ -z "$bad" ] || fail "the archive holds a manifest or an updater: $bad"
+for c in $COMMANDS; do
+  grep -qxF -- "ghidra-$V/bin/$c" "$T/entries" || fail "the archive lacks bin/$c"
+done
 tar -tvzf "$SA" "ghidra-$V/bin/analyzeHeadless" > "$T/link" || fail "cannot read the archive's bin/analyzeHeadless"
 grep -qF -- "-> ../Mavericks Ghidra.app/Contents/Resources/bin/analyzeHeadless" "$T/link" \
   || fail "the archive's bin/analyzeHeadless does not link into the app relatively: $(cat "$T/link")"

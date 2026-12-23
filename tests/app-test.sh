@@ -12,6 +12,13 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/app test.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 T="$(cd "$T" && pwd -P)"
 
+# spec: build/commands.list, which make-app.sh and package.sh read and app/command.sh's case repeats
+COMMANDS="$(grep -v '^#' "$REPO/build/commands.list")" || fail "cannot read build/commands.list"
+[ "$(echo $COMMANDS)" = "ghidraRun analyzeHeadless bsim buildGhidraJar convertStorage ghidraClean ghidraDebug jshellRun sleigh updateServerAllowList" ] \
+  || fail "build/commands.list is not upstream's user launchers: $(echo $COMMANDS)"
+SUPPORT_COMMANDS="$(printf '%s\n' $COMMANDS | grep -vx ghidraRun)"
+script_of() { case "$1" in ghidraRun) echo ghidraRun ;; *) echo "support/$1" ;; esac; }
+
 byte() { printf "\\$(printf '%03o' "$1")"; }
 le32() { byte $(($1 % 256)); byte $(($1 / 256 % 256)); byte $(($1 / 65536 % 256)); byte $(($1 / 16777216)); }
 be32() { byte $(($1 / 16777216)); byte $(($1 / 65536 % 256)); byte $(($1 / 256 % 256)); byte $(($1 % 256)); }
@@ -38,9 +45,12 @@ tree() {  # tree <dir>
   { printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\nexit 0\n'
     printf '%s\n' '"${SCRIPT_DIR}"/support/launch.sh bg jdk Ghidra "${GHIDRA_GUI_MAXMEM}" "${VMARG_LIST}" ghidra.GhidraRun "$@"'
   } > "$1/ghidraRun"
-  printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\n' > "$1/support/analyzeHeadless"
-  printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\n' > "$1/support/launch.sh"
-  chmod 755 "$1/ghidraRun" "$1/support/analyzeHeadless" "$1/support/launch.sh"
+  for s in launch.sh $SUPPORT_COMMANDS; do
+    printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\n' > "$1/support/$s"
+    chmod 755 "$1/support/$s"
+  done
+  echo 'echo "JDK_JAVA_OPTIONS=${JDK_JAVA_OPTIONS-unset}"' >> "$1/support/launch.sh"
+  chmod 755 "$1/ghidraRun"
   ico "$1/support/ghidra.ico" "$T/bmp" "$T/png32" "$T/png128" "$T/png256" "$T/png512"
 }
 
@@ -75,8 +85,9 @@ CFBundlePackageType=APPL
 CFBundleInfoDictionaryVersion=6.0
 EOT
 
-runs_tree() {  # runs_tree <app>
-  got="$(unset GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM GHIDRA_JAVA_OPTIONS GHIDRA_GUI_JAVA_OPTIONS; cd / && \
+runs_tree() {  # runs_tree <app> [<JDK_JAVA_OPTIONS it must see>]: the icon, double-quoted, by default
+  if [ $# -ge 2 ]; then jdk=$2; else jdk="\"-Xdock:icon=$1/Contents/Resources/ghidra.icns\""; fi
+  got="$(unset GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM GHIDRA_JAVA_OPTIONS GHIDRA_GUI_JAVA_OPTIONS JDK_JAVA_OPTIONS; cd / && \
     "$1/Contents/MacOS/launcher" "a b")" || fail "the launcher in $1 failed"
   want="$1/Contents/Resources/ghidra/support/launch.sh
 [fg]
@@ -85,13 +96,18 @@ runs_tree() {  # runs_tree <app>
 []
 [  ]
 [ghidra.GhidraRun]
-[a b]"
+[a b]
+JDK_JAVA_OPTIONS=$jdk"
   [ "$got" = "$want" ] || fail "launcher ran: $got"
 }
 runs_tree "$APP"
 got="$(cd / && GHIDRA_MAXMEM=3G GHIDRA_JAVA_OPTIONS=-Da GHIDRA_GUI_JAVA_OPTIONS=-Db "$x")"
 case "$got" in *'[3G]
 [-Da -Db ]'*) ;; *) fail "the GHIDRA_* variables are not passed as ghidraRun passes them: $got" ;; esac
+got="$(cd / && JDK_JAVA_OPTIONS=-Dz "$x")"
+case "$got" in *"
+JDK_JAVA_OPTIONS=-Dz \"-Xdock:icon=$APP/Contents/Resources/ghidra.icns\"") ;;
+  *) fail "the caller's JDK_JAVA_OPTIONS is not kept before the icon: $got" ;; esac
 if grep -q /usr/local/mavergreen "$x"; then fail "the launcher names /usr/local/mavergreen"; fi
 
 link() {  # link <name> <target>
@@ -99,9 +115,8 @@ link() {  # link <name> <target>
   [ "$(readlink "$P/bin/$1")" = "$2" ] || fail "bin/$1 points to $(readlink "$P/bin/$1")"
   [ -x "$P/bin/$1" ] || fail "bin/$1 does not resolve to an executable"
 }
-link ghidraRun "../Mavericks Ghidra.app/Contents/Resources/bin/ghidraRun"
-link analyzeHeadless "../Mavericks Ghidra.app/Contents/Resources/bin/analyzeHeadless"
-[ "$(ls -A "$P/bin" | wc -l)" -eq 2 ] || fail "bin/ holds more than the two links"
+for n in $COMMANDS; do link "$n" "../Mavericks Ghidra.app/Contents/Resources/bin/$n"; done
+[ "$(LC_ALL=C ls -A "$P/bin")" = "$(printf '%s\n' $COMMANDS | LC_ALL=C sort)" ] || fail "bin/ holds other than build/commands.list: $(ls -A "$P/bin" | tr '\n' ' ')"
 
 runs_script() {  # runs_script <command> <script it must reach>: on the stock PATH, from an unrelated cwd
   got="$(cd / && env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin "$1" "a b" c 2>&1)" || fail "$1 failed: $got"
@@ -114,8 +129,8 @@ chain() {  # chain <app's parent> <bin/ link>: a relative link to an absolute li
   ln -s "$2" "$T/chain one/cmd"; ln -s "../chain one/cmd" "$T/chain two/cmd"
   runs_script "$T/chain two/cmd" "$1/Mavericks Ghidra.app/Contents/Resources/ghidra/$3"
 }
-for c in ghidraRun:ghidraRun analyzeHeadless:support/analyzeHeadless; do
-  n=${c%:*}; s=${c#*:}
+for n in $COMMANDS; do
+  s=$(script_of "$n")
   case "$(ls -l "$APP/Contents/Resources/bin/$n")" in -rwxr-xr-x*) ;; *) fail "the $n wrapper is not mode 0755" ;; esac
   if grep -q /usr/local/mavergreen "$APP/Contents/Resources/bin/$n"; then fail "the $n wrapper names /usr/local/mavergreen"; fi
   runs_script "$P/bin/$n" "$TREE/$s"
@@ -134,12 +149,22 @@ mkdir "$T/Applications dir"
 mv "$APP" "$T/Applications dir/"
 runs_tree "$T/Applications dir/Mavericks Ghidra.app"
 # spec: build/package.sh -- the pkg repoints bin/ links to absolute paths into the moved app.
-for c in ghidraRun:ghidraRun analyzeHeadless:support/analyzeHeadless; do
-  n=${c%:*}; s=${c#*:}
+for n in $COMMANDS; do
+  s=$(script_of "$n")
   ln -sfn "$T/Applications dir/Mavericks Ghidra.app/Contents/Resources/bin/$n" "$P/bin/$n"
   runs_script "$P/bin/$n" "$T/Applications dir/Mavericks Ghidra.app/Contents/Resources/ghidra/$s"
   chain "$T/Applications dir" "$P/bin/$n" "$s"
 done
+# spec: app/launcher.sh -- JDK_JAVA_OPTIONS quotes the icon's path in whichever quote it lacks, and gives up
+#       on a path that holds both
+q="$T/a \"quoted\" dir"
+mkdir "$q"
+mv "$T/Applications dir/Mavericks Ghidra.app" "$q/"
+runs_tree "$q/Mavericks Ghidra.app" "'-Xdock:icon=$q/Mavericks Ghidra.app/Contents/Resources/ghidra.icns'"
+b="$T/both ' and \" dir"
+mkdir "$b"
+mv "$q/Mavericks Ghidra.app" "$b/"
+runs_tree "$b/Mavericks Ghidra.app" unset
 
 ico "$T/small.ico" "$T/bmp" "$T/png32"
 if sh "$REPO/build/make-icns.sh" "$T/small.ico" "$T/small.icns" 2> "$T/e"; then fail "an .ico without a 128px PNG was accepted"; fi

@@ -2,7 +2,8 @@
 # platform: host-agnostic
 #   usage: sh build/make-app.sh TREE ROOT VERSION
 #          Creates ROOT/ghidra-VERSION, which must not exist: "Mavericks Ghidra.app", with TREE (what
-#          build/stage-tree.sh made) moved to Contents/Resources/ghidra, and bin/ links into it.
+#          build/stage-tree.sh made) moved to Contents/Resources/ghidra, and bin/ links into it, one
+#          for each command in build/commands.list.
 # spec: tests/app-test.sh
 set -eu
 umask 022
@@ -15,7 +16,12 @@ name='Mavericks Ghidra.app'
 
 case "$version" in ''|*[!A-Za-z0-9._+-]*) fail "'$version' is not a version" ;; esac
 [ ! -e "$dest" ] && [ ! -L "$dest" ] || fail "$dest already exists"
-for f in ghidraRun support/launch.sh support/analyzeHeadless support/ghidra.ico; do
+commands="$(grep -v '^#' "$repo/build/commands.list")" || fail "cannot read build/commands.list"
+for c in $commands; do
+  case "$c" in ghidraRun) f=ghidraRun ;; *) f=support/$c ;; esac
+  [ -f "$tree/$f" ] || fail "no $f in $tree"
+done
+for f in support/launch.sh support/ghidra.ico; do
   [ -f "$tree/$f" ] || fail "no $f in $tree"
 done
 # spec: app/launcher.sh repeats this line of upstream's, so a release that changes it must stop here.
@@ -26,7 +32,7 @@ app="$dest/$name"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bin" "$dest/bin"
 cp "$repo/app/launcher.sh" "$app/Contents/MacOS/launcher"
 chmod 755 "$app/Contents/MacOS/launcher"
-for c in ghidraRun analyzeHeadless; do
+for c in $commands; do
   cp "$repo/app/command.sh" "$app/Contents/Resources/bin/$c"
   chmod 755 "$app/Contents/Resources/bin/$c"
 done
@@ -35,5 +41,6 @@ sh "$repo/build/make-icns.sh" "$tree/support/ghidra.ico" "$app/Contents/Resource
 mv "$tree" "$app/Contents/Resources/ghidra"
 # platform: the pkg installs as root, so whatever the caller's umask left closed stays closed to users.
 chmod -R go+rX "$app"
-ln -s "../$name/Contents/Resources/bin/ghidraRun" "$dest/bin/ghidraRun"
-ln -s "../$name/Contents/Resources/bin/analyzeHeadless" "$dest/bin/analyzeHeadless"
+for c in $commands; do
+  ln -s "../$name/Contents/Resources/bin/$c" "$dest/bin/$c"
+done

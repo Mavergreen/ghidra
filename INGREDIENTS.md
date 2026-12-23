@@ -13,7 +13,7 @@ is an input to the product; the *own upstream* is the thing this repo exists to 
 
 ## Runtime requires
 
-- jdk25
+- jdk25, at least 25.0.5.1-mavericks.23, the release this product was first accepted with (the pkg declares `jdk25>=25.0.5.1-mavericks.23`)
 
 ## Versioning
 
