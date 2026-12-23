@@ -8,3 +8,10 @@ packaged for Mac OS X 10.9 Mavericks: upstream's release tree, plus the Mac nati
 runs on the Mavergreen JDK 25 (`jdk25`).
 
 This is an unofficial community build, not affiliated with or endorsed by the NSA.
+
+## Known limits
+
+- Running GhidraServer as an installed service (its `svrInstall` wrapper) is unsupported. Its files
+  are in the tree as upstream ships them.
+- On 10.9 the Flat themes draw their own popup and tooltip borders. FlatLaf uses its Mac library only
+  on 10.14 and later. The default theme is unaffected.

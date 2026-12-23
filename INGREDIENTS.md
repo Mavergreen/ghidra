@@ -31,3 +31,22 @@ is an input to the product; the *own upstream* is the thing this repo exists to 
 - trust: deviates: QUEUE 286: TLS goes through jdk25's frozen build-time cacerts; ends when jdk25 complies
 
 ## Conformance deviations
+
+Mac libraries inside upstream's jars, which artifact conformance cannot see until it reads into jars
+(shipyard QUEUE "Conformance cannot see Mach-O inside jars"); each ships as upstream built it,
+at these paths under `Mavericks Ghidra.app/Contents/Resources/ghidra/`:
+
+JNA 5.14.0, `Ghidra/Framework/Pty/lib/jna-5.14.0.jar`, carries `darwin-x86-64/libjnidispatch.jnilib`
+(minos 10.3, sdk 11.1; shipyard's compat guard, its SDK rule excused, found no post-10.9 imports).
+
+JNA 5.12.1, GhidraServer's YAJSW `Ghidra/Features/GhidraServer/data/yajsw-stable-13.18/lib/core/jna/jna-5.12.1.jar`,
+carries `darwin-x86-64/libjnidispatch.jnilib` (minos 10.3, sdk 11.1; no post-10.9 imports by the compat guard).
+
+FlatLaf 3.5.4, `Ghidra/Framework/Gui/lib/flatlaf-3.5.4.jar`, carries `libflatlaf-macos-x86_64.dylib`
+(minos 10.14, sdk 13.3; no post-10.9 imports by the compat guard). FlatLaf loads it only on 10.14 and
+later, so 10.9 never loads it (measured with jdk25 on 10.9).
+
+sigar 1.6.4, GhidraServer's YAJSW
+`Ghidra/Features/GhidraServer/data/yajsw-stable-13.18/lib/extended/sigar/sigar-lib-1.6.4.jar`, carries
+`libsigar-universal64-macosx.dylib` (no version load command). It belongs to GhidraServer's service
+wrapper, which this product does not support.
