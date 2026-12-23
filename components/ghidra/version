@@ -1,0 +1,6 @@
+REPO=https://github.com/NationalSecurityAgency/ghidra
+TAG=Ghidra_12.2_build
+ZIP=ghidra_12.2_PUBLIC_20261016.zip
+ZIP_SHA256=2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+DIGEST=8ca9077040cc43cd790babcfccf19475622a3e9a
+SRC_SHA256=
