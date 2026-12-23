@@ -1,0 +1,129 @@
+# What each native program compiles, mirroring upstream's Gradle files (Clang toolchain branch).
+#   <program> <cpp|c> <srcdir under the source root> <file|glob>
+#   <program> include <header dir under the source root>
+#   <program> flags <cpp|c> <flag...>
+# spec: .superpowers/plans/2026-12-22-ghidra.md "Task 3: Native source lists and the drift guard"
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp marshal.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp space.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp float.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp address.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp pcoderaw.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp translate.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp opcodes.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp globalcontext.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp capability.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp architecture.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp options.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp graph.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp cover.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp block.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp cast.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp typeop.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp database.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp cpool.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp comment.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp stringmanage.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp modelrules.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp fspec.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp action.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp loadimage.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp varnode.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp op.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp type.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp variable.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp varmap.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp jumptable.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp emulate.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp emulateutil.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp flow.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp userop.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp expression.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp multiprecision.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp funcdata.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp funcdata_block.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp funcdata_varnode.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp unionresolve.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp funcdata_op.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp pcodeinject.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp heritage.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp prefersplit.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp rangeutil.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp ruleaction.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp subflow.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp transform.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp blockaction.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp merge.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp double.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp constseq.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp bitfield.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp coreaction.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp condexe.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp override.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp dynamic.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp crc32.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp prettyprint.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp printlanguage.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp printc.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp printjava.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp memstate.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp opbehavior.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp paramid.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp ghidra_arch.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp inject_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp ghidra_translate.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp loadimage_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp typegrp_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp database_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp ghidra_context.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp cpool_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp ghidra_process.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp comment_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp string_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp signature.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp signature_ghidra.cc
+decompile cpp Ghidra/Features/Decompiler/src/decompile/cpp xml.cc
+decompile include Ghidra/Features/Decompiler/src/decompile/cpp
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp marshal.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp space.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp float.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp address.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp pcoderaw.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp translate.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp opcodes.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp globalcontext.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp sleigh.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp pcodecompile.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp sleighbase.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slghsymbol.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slghpatexpress.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slghpattern.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp semantics.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp context.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slaformat.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp compression.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp filemanage.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slgh_compile.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp xml.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp pcodeparse.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slghparse.cc
+sleigh cpp Ghidra/Features/Decompiler/src/decompile/cpp slghscan.cc
+sleigh include Ghidra/Features/Decompiler/src/decompile/cpp
+sleigh c Ghidra/Features/Decompiler/src/decompile/zlib *.c
+decompile flags cpp -std=c++11 -Wall -O2 -Wno-sign-compare -w
+sleigh flags cpp -std=c++11 -Wall -O2 -Wno-sign-compare -w -DLOCAL_ZLIB
+sleigh flags c -DNO_GZIP
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_encode.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_decode.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_encode_base.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_decode_base.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzvn_encode_base.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzvn_decode_base.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_fse.c
+lzfse c Ghidra/Features/FileFormats/src/lzfse/c lzfse_main.c
+lzfse flags c -std=c99 -Wall -O2
+demangler_gnu_v2_41 c GPL/DemanglerGnu/src/demangler_gnu_v2_41/c *.c
+demangler_gnu_v2_41 include GPL/DemanglerGnu/src/demangler_gnu_v2_41/headers
+demangler_gnu_v2_24 c GPL/DemanglerGnu/src/demangler_gnu_v2_24/c *.c
+demangler_gnu_v2_24 include GPL/DemanglerGnu/src/demangler_gnu_v2_24/headers
+demangler_gnu_v2_41 flags c -DHAVE_STDLIB_H -DHAVE_STRING_H
+demangler_gnu_v2_24 flags c -DMAIN_CPLUS_DEM -DHAVE_STDLIB_H -DHAVE_STRING_H
