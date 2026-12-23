@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>Mavergreen/shipyard"
+  ],
+  "gitIgnoredAuthors": [
+    "342268518+mavergreen-pins-bot[bot]@users.noreply.github.com",
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Ghidra (own upstream). Renovate moves TAG alone; .github/workflows/pins-bot.yml then fills ZIP, ZIP_SHA256, DIGEST and SRC_SHA256 on the PR's branch. The match captures the number inside the tag, as extractVersionTemplate does: Renovate writes the extracted version over what it captured, so capturing the whole tag writes TAG=12.3 (measured, Renovate 45.47.6).",
+      "managerFilePatterns": [
+        "/^components/ghidra/version$/"
+      ],
+      "matchStrings": [
+        "TAG=Ghidra_(?<currentValue>\\S+)_build"
+      ],
+      "depNameTemplate": "NationalSecurityAgency/ghidra",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^Ghidra_(?<version>.+)_build$"
+    },
+    {
+      "customType": "regex",
+      "description": "clang22, the compiler every build uses; a bump rebuilds and releases.",
+      "managerFilePatterns": [
+        "/^components/clang22/version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s*$"
+      ],
+      "depNameTemplate": "Mavergreen/clang-22",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-mavericks\\.(?<build>\\d+)$"
+    }
+  ]
+}

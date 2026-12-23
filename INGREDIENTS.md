@@ -3,13 +3,13 @@
 Everything baked into the shipped `.pkg`, and how a change to it reaches a release. An *ingredient*
 is an input to the product; the *own upstream* is the thing this repo exists to port.
 
-| Ingredient | Pinned in |
-|---|---|
-| Ghidra release zip (own upstream: every jar, script, spec and doc) | `components/ghidra/version` (`TAG`, `ZIP`, `ZIP_SHA256`) |
-| Ghidra source tarball (the C and C++ of the Mac natives) | `components/ghidra/version` (`REPO`, `DIGEST`, `SRC_SHA256`) |
-| clang22 | `components/clang22/version` |
-| Recaulk | `components/recaulk/version` |
-| jdk25 (run time, not baked in: the pkg requires it) | none |
+| Ingredient | Pinned in | Moved by |
+|---|---|---|
+| Ghidra release zip (own upstream: every jar, script, spec and doc) | `components/ghidra/version` (`TAG`, `ZIP`, `ZIP_SHA256`) | Renovate moves `TAG` alone; `.github/workflows/pins-bot.yml` fills `ZIP` and `ZIP_SHA256` on its branch |
+| Ghidra source tarball (the C and C++ of the Mac natives) | `components/ghidra/version` (`REPO`, `DIGEST`, `SRC_SHA256`) | `.github/workflows/pins-bot.yml` fills `DIGEST` and `SRC_SHA256` on the same branch |
+| clang22 | `components/clang22/version` | Renovate (`.github/renovate.json`) |
+| Recaulk | `components/recaulk/version` | Renovate (shipyard's preset) |
+| jdk25 (run time, not baked in: the pkg requires it) | none | none: nothing pinned |
 
 ## Runtime requires
 
