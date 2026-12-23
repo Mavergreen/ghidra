@@ -50,3 +50,5 @@ sigar 1.6.4, GhidraServer's YAJSW
 `Ghidra/Features/GhidraServer/data/yajsw-stable-13.18/lib/extended/sigar/sigar-lib-1.6.4.jar`, carries
 `libsigar-universal64-macosx.dylib` (no version load command). It belongs to GhidraServer's service
 wrapper, which this product does not support.
+
+- on-target:codebrowser: the decompiler window and CodeBrowser are exercised only by hand on the real box; exit: a scripted CodeBrowser smoke in the Aqua session
