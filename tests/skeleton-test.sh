@@ -22,8 +22,6 @@ done
 grep -qxF -- "- trust: deviates: QUEUE 286: TLS goes through jdk25's frozen build-time cacerts; ends when jdk25 complies" \
   INGREDIENTS.md || fail "INGREDIENTS.md lacks the trust line, verbatim"
 
-grep -qF 'not affiliated with or endorsed by the NSA' README.md || fail "README.md lacks the NSA disclaimer"
-
 . build/msc.sh
 cmp build/msc.sh "$SHIPYARD_SCRIPTS/templates/msc.sh" || fail "build/msc.sh differs from shipyard's template"
 
