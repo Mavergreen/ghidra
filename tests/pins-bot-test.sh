@@ -118,6 +118,12 @@ mutant "\${{ }} in a run: block" 'a run: block holds' 's/^          set -eu$/   
 mutant "a writing GITHUB_TOKEN" "not read-only" 's/^      contents: read$/      contents: write/'
 mutant "persisted credentials" "persists its credentials" 's/persist-credentials: false/persist-credentials: true/'
 mutant "a push job that needs nothing" "does not need the pins job" '/^    needs: pins$/d'
+mutant "a default permission" "a default permission is granted" 's/^permissions: {}$/permissions: write-all/'
+# the two jobs' split: the job that reads upstream holds nothing that writes, the job that writes reads nothing upstream
+mutant "a pins job that pushes" "the pins job can write" 's|^          echo "pins=$pins" >> "$GITHUB_OUTPUT"$|          git push origin HEAD|'
+mutant "a pins job with the App's key" "the pins job can write" 's|^          GH_TOKEN: ${{ github.token }}.*|          GH_TOKEN: ${{ secrets.PINS_BOT_PRIVATE_KEY }}|'
+mutant "a push job that runs pin-ghidra.sh" "the push job touches upstream" 's|^          git push origin "HEAD:refs/heads/$BRANCH"$|          sh scripts/pin-ghidra.sh \&\& git push origin "HEAD:refs/heads/$BRANCH"|'
+mutant "a push job that fetches" "the push job touches upstream" 's|^          applied=.*|          curl -fsSL https://example.invalid/x > x|'
 grep -qx '          pins="$(sh scripts/pins-bot.sh fill origin/main)"' "$W" || fail "the pins job does not decide by pins-bot.sh fill"
 grep -qx '          applied="$(sh scripts/pins-bot.sh apply $PINS)"' "$W" || fail "the push job does not see apply's status"
 grep -qx '          permission-contents: write' "$W" && [ "$(grep -c '^ *permission-' "$W")" = 1 ] || fail "the App token is not contents: write alone"
