@@ -263,7 +263,8 @@ left_nothing() {  # left_nothing <what>: a failed make-app leaves the staged tre
   [ ! -e "$T/partial root" ] || fail "$1: the ROOT that make-app created was left"
   [ ! -e "$T/partial root/ghidra-1" ] && [ ! -L "$T/partial root/ghidra-1" ] || fail "$1: a partial product directory was left"
   [ -f "$T/partial/ghidraRun" ] || fail "$1: the staged tree is gone"
-  [ "$(cat "$T/partial/support/launch.properties")" = "$(printf 'VMARGS=-Da\nVMARGS_MACOS=-Db')" ] \
+  printf 'VMARGS=-Da\nVMARGS_MACOS=-Db' > "$T/upstream.properties"
+  cmp -s "$T/partial/support/launch.properties" "$T/upstream.properties" \
     || fail "$1: launch.properties was changed: $(cat "$T/partial/support/launch.properties")"
 }
 tree "$T/partial"

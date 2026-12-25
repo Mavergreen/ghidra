@@ -71,7 +71,7 @@ tree_of() {  # tree_of <pid>...: those processes and all their descendants, a pi
 }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/ghidra gui smoke.XXXXXX")"
-JPID=; LPID=; saved=
+JPID=; LPID=; saved=; backup_made=
 stop_ghidra() {
   [ -n "$JPID" ] || JPID="$(java_pid)"
   [ -n "$LPID" ] || LPID="$(launcher_pid)"
@@ -103,6 +103,9 @@ cleanup() {
     if set_aside put_back; then rm -rf "$BACKUP"
     else echo "smoke-gui-mavericks: what the run set aside is left in $BACKUP" >&2
     fi
+  elif [ -n "$backup_made" ]; then
+    # spec: tests/smoke-gui-mavericks.sh usage -- nothing was changed yet, so this run's own backup goes
+    rm -rf "$BACKUP"
   fi
 }
 trap cleanup EXIT
@@ -111,7 +114,7 @@ trap 'exit 1' HUP INT TERM
 mkdir -p "$SETTINGS"
 [ ! -e "$BACKUP" ] || fail "$BACKUP is left from a run that could not put back the files it holds:" \
   "move them back to $SETTINGS and $LASTRUN (where it holds none, there was none), then remove it"
-mkdir "$BACKUP" || fail "cannot create $BACKUP"
+mkdir "$BACKUP" && backup_made=1 || fail "cannot create $BACKUP"
 set_aside back_up || { rm -rf "$BACKUP"; fail "cannot back up the user's files into $BACKUP"; }
 saved=1
 rm -f "$SETTINGS/java_home.save"
@@ -127,7 +130,7 @@ since_launch() {
 }
 
 # platform: 10.9's /usr/bin/env has no -u
-if ! ( unset JAVA_HOME JDK_JAVA_OPTIONS; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ); then
+if ! ( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ); then
   # platform: open says only LaunchServices' -10810 when the launcher exits early, and LaunchServices
   #           keeps none of its output (a 10.9 guest whose session AWT called headless, mavericks-vm
   #           before v1.0.132); so the system log's last lines are shown, and the launcher is run
@@ -194,13 +197,19 @@ say "Dock: one process, java $JPID, $label, -Xdock:icon from the app, no JDK_JAV
 # platform: stock 10.9's /usr/bin/python 2.7.5 has PyObjC's Quartz (package com.apple.pkg.BSD), whose
 #           CGWindowListCopyWindowInfo lists the session's on-screen windows with their owner's pid
 #           (measured on 10.9.5 in an Aqua session, from a shell: Finder's and Safari's windows, at layer
-#           0, with their sizes and titles); a window on screen is what "the front end started" means to
-#           a user, beyond the log line. That it lists Ghidra's in the CI guest is UNVERIFIED.
-windows() {  # windows <pid>: "<width>x<height> <title>" for each normal window of <pid> on screen
+#           0, with their sizes and titles, among the session's 20); a window on screen is what "the front
+#           end started" means to a user, beyond the log line. That it lists Ghidra's in the CI guest is
+#           UNVERIFIED; a list with no window at all means the window server is out of reach, which the
+#           smoke tells apart from Ghidra showing none.
+windows() {  # windows <pid>: each normal on-screen window of <pid>, "<w>x<h> <title>"; the count on stderr
   /usr/bin/python -c '
 import sys, Quartz
 pid = int(sys.argv[1])
-ws = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []
+ws = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
+if not ws:
+    sys.stderr.write("CGWindowListCopyWindowInfo gave %s\n" % ("no list" if ws is None else "an empty list"))
+    sys.exit(3)
+sys.stderr.write("%d on-screen windows in the session\n" % len(ws))
 for w in ws:
     b = w.get("kCGWindowBounds") or {}
     if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == 0 and b.get("Width", 0) > 0 and b.get("Height", 0) > 0:
@@ -208,8 +217,8 @@ for w in ws:
 ' "$1"
 }
 windows "$JPID" > "$T/windows" 2> "$T/windows.err" || fail "the window list could not be read: $(cat "$T/windows.err")"
-[ -s "$T/windows" ] || fail "java $JPID shows no window, though it logged '$STARTED'"
-say "windows of java $JPID: $(tr '\n' ';' < "$T/windows")"
+[ -s "$T/windows" ] || fail "java $JPID shows no window, though it logged '$STARTED' ($(cat "$T/windows.err"))"
+say "windows of java $JPID: $(tr '\n' ';' < "$T/windows") ($(cat "$T/windows.err"))"
 
 alive "$JPID" || { since_launch | tail -40 >&2; fail "Ghidra's java $JPID died before the smoke stopped it"; }
 
@@ -222,9 +231,13 @@ since_launch > "$T/log"
 #       Generic.jar's log4j-appender-rolling-file.xml lays out application.log's lines as
 #       "%d{yyyy-MM-dd HH:mm:ss} %-5p (%c{1}) %m"
 # platform: two starts of the 12.2-mavericks.1 front end on 10.9.5 (application.log, 2026-12-23 03:29 and
-#           03:30) logged no WARN line; whether a first start in the CI guest does is UNVERIFIED, and any
-#           WARN line it logs fails the run until it is matched here as known
-if grep -E '^[0-9-]+ [0-9:]+ WARN |ERROR|Exception' "$T/log" >&2; then
-  fail "$LOG has WARN, ERROR or Exception lines since launch"
+#           03:30) logged no WARN line. The warnings a first start could reach in GhidraRun.java,
+#           DefaultProjectManager.java (default tools) and GhidraToolTemplate.java all name a fault, but whether
+#           a first start in the CI guest logs one is UNVERIFIED; any WARN line fails the run until it is
+#           matched here as known
+if grep -E '^[0-9-]+ [0-9:]+ WARN |ERROR|Exception' "$T/log" > "$T/bad"; then
+  echo "smoke-gui-mavericks: the WARN, ERROR and Exception lines in $LOG since launch:" >&2
+  cat "$T/bad" >&2
+  fail "$LOG has $(wc -l < "$T/bad" | tr -d ' ') WARN, ERROR or Exception lines since launch (above)"
 fi
 say "PASS ($V)"
