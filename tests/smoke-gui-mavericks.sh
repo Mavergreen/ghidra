@@ -104,7 +104,7 @@ since_launch() {
 }
 
 # platform: 10.9's /usr/bin/env has no -u
-if ! ( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ); then
+if ! ( unset JAVA_HOME JDK_JAVA_OPTIONS; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ); then
   # platform: open says only LaunchServices' -10810 when the launcher exits early, and LaunchServices
   #           keeps none of its output (a 10.9 guest whose session AWT called headless, mavericks-vm
   #           before v1.0.132); so the system log's last lines are shown, and the launcher is run
@@ -155,9 +155,16 @@ set -- $ours
 [ $# -eq 1 ] && [ "$1" = "$JPID" ] || fail "the launch has $# Dock processes (pids $ours), not java $JPID alone"
 label="$(lsappinfo info -only LSDisplayName "$JPID")" || fail "lsappinfo cannot read java $JPID"
 [ "$label" = '"LSDisplayName"="Ghidra"' ] || fail "the Dock names java $JPID $label, not Ghidra"
-ps eww -o command= -p "$JPID" | grep -qF -- "-Xdock:icon=$MATCH/Contents/Resources/ghidra.icns" \
-  || fail "java $JPID was not given the app's icon with -Xdock:icon"
-say "Dock: one process, java $JPID, $label, -Xdock:icon from the app"
+# spec: build/make-app.sh -- the app's icon is a launch.properties VM argument, ${INSTALL_DIR}/../ghidra.icns,
+#       and upstream's launch.sh sets INSTALL_DIR to the directory it is in followed by /..
+ps ww -o command= -p "$JPID" | grep -qF -- " -Xdock:icon=$MATCH/Contents/Resources/ghidra/support/../../ghidra.icns " \
+  || fail "java $JPID was not given the app's icon with -Xdock:icon: $(ps ww -o command= -p "$JPID")"
+# spec: build/make-app.sh -- the icon reaches java on its command line, where the JVMs Ghidra starts do not
+#       inherit it, and not through JDK_JAVA_OPTIONS, where they do
+if ps eww -o command= -p "$JPID" | grep -q ' JDK_JAVA_OPTIONS='; then
+  fail "java $JPID has JDK_JAVA_OPTIONS in its environment, which every JVM Ghidra starts would inherit"
+fi
+say "Dock: one process, java $JPID, $label, -Xdock:icon from the app, no JDK_JAVA_OPTIONS"
 
 alive "$JPID" || { since_launch | tail -40 >&2; fail "Ghidra's java $JPID died before the smoke stopped it"; }
 

@@ -15,23 +15,8 @@ line="$(grep '^[[:space:]]*MAXMEM_DEFAULT=' "$contents/Resources/ghidra/ghidraRu
 default="$(set +eu; eval "$line" >/dev/null; printf %s "${MAXMEM_DEFAULT-}")" || default=
 maxmem=${GHIDRA_GUI_MAXMEM:-${GHIDRA_MAXMEM:-$default}}
 vmargs="${GHIDRA_JAVA_OPTIONS:-} ${GHIDRA_GUI_JAVA_OPTIONS:-} "
-# spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "one Dock icon, named Ghidra, with the app's
-#       icon": launch.sh names it with -Xdock:name=Ghidra, and java shows its own icon from the moment
-#       AWT starts until Ghidra sets its own, a moment later (measured on 10.9). launch.sh splits the
-#       caller's VM arguments at spaces, and the bundle's path always holds one, so -Xdock:icon goes
-#       through java's JDK_JAVA_OPTIONS, which reads quotes but no escapes (measured with jdk25: a path
-#       with a backslash or a single quote works inside double quotes, one with a double quote inside
-#       single quotes, and none holds both).
-icon="$contents/Resources/ghidra.icns"
-case "$icon" in
-  *'"'*"'"*|*"'"*'"'*) q= ;;
-  *'"'*) q="'" ;;
-  *) q='"' ;;
-esac
-if [ -n "$q" ]; then
-  JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:+$JDK_JAVA_OPTIONS }$q-Xdock:icon=$icon$q"
-  export JDK_JAVA_OPTIONS
-fi
+# spec: build/make-app.sh -- java is named Ghidra by launch.sh and given the app's icon by a line it adds to
+#       launch.properties, so nothing here reaches the JVMs Ghidra starts.
 # platform: on 10.9.5 a process LaunchServices started (AppleSpell, seen in ps) carried -psn_0_N, while "open" and
 #           "open -a" passed none to a background-only script bundle; whether Finder passes one to this app is
 #           UNVERIFIED, so it is dropped

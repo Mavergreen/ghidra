@@ -53,6 +53,8 @@ tree() {  # tree <dir>
     printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\n' > "$1/support/$s"
     chmod 755 "$1/support/$s"
   done
+  echo '	export INSTALL_DIR="${SUPPORT_DIR}/.."' >> "$1/support/launch.sh"
+  printf 'VMARGS=-Da\nVMARGS_MACOS=-Db' > "$1/support/launch.properties"
   echo 'echo "JDK_JAVA_OPTIONS=${JDK_JAVA_OPTIONS-unset}"' >> "$1/support/launch.sh"
   chmod 755 "$1/ghidraRun"
   ico "$1/support/ghidra.ico" "$T/bmp" "$T/png32" "$T/png128" "$T/png256" "$T/png512"
@@ -91,8 +93,7 @@ CFBundlePackageType=APPL
 CFBundleInfoDictionaryVersion=6.0
 EOT
 
-runs_tree() {  # runs_tree <app> [<JDK_JAVA_OPTIONS it must see>]: the icon, double-quoted, by default
-  if [ $# -ge 2 ]; then jdk=$2; else jdk="\"-Xdock:icon=$1/Contents/Resources/ghidra.icns\""; fi
+runs_tree() {  # runs_tree <app>: the launcher sets no JDK_JAVA_OPTIONS, which every JVM Ghidra starts would inherit
   got="$(unset GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM GHIDRA_JAVA_OPTIONS GHIDRA_GUI_JAVA_OPTIONS JDK_JAVA_OPTIONS; cd / && \
     "$1/Contents/MacOS/launcher" "a b")" || fail "the launcher in $1 failed"
   want="$1/Contents/Resources/ghidra/support/launch.sh
@@ -103,7 +104,7 @@ runs_tree() {  # runs_tree <app> [<JDK_JAVA_OPTIONS it must see>]: the icon, dou
 [  ]
 [ghidra.GhidraRun]
 [a b]
-JDK_JAVA_OPTIONS=$jdk"
+JDK_JAVA_OPTIONS=unset"
   [ "$got" = "$want" ] || fail "launcher ran: $got"
 }
 runs_tree "$APP"
@@ -112,8 +113,12 @@ case "$got" in *'[3G]
 [-Da -Db ]'*) ;; *) fail "the GHIDRA_* variables are not passed as ghidraRun passes them: $got" ;; esac
 got="$(cd / && JDK_JAVA_OPTIONS=-Dz "$x")"
 case "$got" in *"
-JDK_JAVA_OPTIONS=-Dz \"-Xdock:icon=$APP/Contents/Resources/ghidra.icns\"") ;;
-  *) fail "the caller's JDK_JAVA_OPTIONS is not kept before the icon: $got" ;; esac
+JDK_JAVA_OPTIONS=-Dz") ;;
+  *) fail "the caller's JDK_JAVA_OPTIONS is not passed on unchanged: $got" ;; esac
+# spec: build/make-app.sh -- the app's icon reaches java as a launch.properties VM argument, after upstream's
+printf 'VMARGS=-Da\nVMARGS_MACOS=-Db\nVMARGS_MACOS=-Xdock:icon=${INSTALL_DIR}/../ghidra.icns\n' > "$T/want.properties"
+cmp -s "$TREE/support/launch.properties" "$T/want.properties" \
+  || fail "launch.properties is not upstream's plus the icon line: $(cat "$TREE/support/launch.properties")"
 # spec: app/launcher.sh -- ghidraRun's MAXMEM_DEFAULT is the user's to edit, and the environment overrides it
 cp "$TREE/ghidraRun" "$T/ghidraRun.orig"
 maxmem_is() {  # maxmem_is <want> [<VAR=value>...]
@@ -203,16 +208,15 @@ for n in $COMMANDS; do
   runs_script "$P/bin/$n" "$T/Applications dir/Mavericks Ghidra.app/Contents/Resources/ghidra/$s"
   chain "$T/Applications dir" "$P/bin/$n" "$s"
 done
-# spec: app/launcher.sh -- JDK_JAVA_OPTIONS quotes the icon's path in whichever quote it lacks, and gives up
-#       on a path that holds both
+# spec: app/launcher.sh -- the launcher runs from a path that holds either quote, or both
 q="$T/a \"quoted\" dir"
 mkdir "$q"
 mv "$T/Applications dir/Mavericks Ghidra.app" "$q/"
-runs_tree "$q/Mavericks Ghidra.app" "'-Xdock:icon=$q/Mavericks Ghidra.app/Contents/Resources/ghidra.icns'"
+runs_tree "$q/Mavericks Ghidra.app"
 b="$T/both ' and \" dir"
 mkdir "$b"
 mv "$q/Mavericks Ghidra.app" "$b/"
-runs_tree "$b/Mavericks Ghidra.app" unset
+runs_tree "$b/Mavericks Ghidra.app"
 
 ico "$T/small.ico" "$T/bmp" "$T/png32"
 if sh "$REPO/build/make-icns.sh" "$T/small.ico" "$T/small.icns" 2> "$T/e"; then fail "an .ico without a 128px PNG was accepted"; fi
@@ -243,10 +247,24 @@ for line in MAXMEM_DEFAULT= GHIDRA_MAXMEM= GHIDRA_GUI_MAXMEM= VMARG_LIST=; do
   [ -d "$T/drift $line" ] && [ ! -e "$T/drift root" ] || fail "drift $line: refused, yet something moved"
 done
 
+# spec: build/make-app.sh -- the icon line names ${INSTALL_DIR}, which upstream's launch.sh exports
+tree "$T/no install dir"
+grep -v INSTALL_DIR "$T/no install dir/support/launch.sh" > "$T/changed"
+cp "$T/changed" "$T/no install dir/support/launch.sh"
+if sh "$REPO/build/make-app.sh" "$T/no install dir" "$T/drift root" 1 2> "$T/e"; then fail "a launch.sh without INSTALL_DIR was accepted"; fi
+grep -q INSTALL_DIR "$T/e" || fail "no INSTALL_DIR: $(cat "$T/e")"
+tree "$T/no properties"
+rm "$T/no properties/support/launch.properties"
+if sh "$REPO/build/make-app.sh" "$T/no properties" "$T/drift root" 1 2> "$T/e"; then fail "a tree without launch.properties was accepted"; fi
+grep -q launch.properties "$T/e" || fail "no launch.properties: $(cat "$T/e")"
+[ ! -e "$T/drift root" ] || fail "no launch.properties: refused, yet something was made"
+
 left_nothing() {  # left_nothing <what>: a failed make-app leaves the staged tree and no product directory
   [ ! -e "$T/partial root" ] || fail "$1: the ROOT that make-app created was left"
   [ ! -e "$T/partial root/ghidra-1" ] && [ ! -L "$T/partial root/ghidra-1" ] || fail "$1: a partial product directory was left"
   [ -f "$T/partial/ghidraRun" ] || fail "$1: the staged tree is gone"
+  [ "$(cat "$T/partial/support/launch.properties")" = "$(printf 'VMARGS=-Da\nVMARGS_MACOS=-Db')" ] \
+    || fail "$1: launch.properties was changed: $(cat "$T/partial/support/launch.properties")"
 }
 tree "$T/partial"
 cp "$T/small.ico" "$T/partial/support/ghidra.ico"
