@@ -126,6 +126,14 @@ invariants() {  # invariants <workflow>: prints the first one it breaks, and fai
   _not="$(cat "$T/push-not")"
   [ -z "$_not" ] || { echo "the push job touches upstream's bytes, or might: not on its allowlist: $_not"; return 1; }
   grep -qx 'push:     needs: pins' "$T/jobs" || { echo "the push job does not need the pins job"; return 1; }
+  # spec: .github/workflows/pins-bot.yml's header -- any other key (a step's shell:, the job's container: or
+  #       defaults:) could run code beside the App token, so the job's and its steps' keys are listed too
+  _keys="$(awk '/^jobs:$/ { seen = 1; next } seen && /^  [a-z-]+:$/ { j = $1; next } j != "push:" { next }
+    /^    [^ #-][^:]*:/ { k = $1; sub(/:.*/, "", k); print "job " k }
+    /^      - [^ #][^:]*:/ { k = $2; sub(/:.*/, "", k); print "step " k }
+    /^        [^ #-][^:]*:/ { k = $1; sub(/:.*/, "", k); print "step " k }' "$1" | sort -u | tr '\n' ' ')"
+  [ "$_keys" = "job if job needs job permissions job runs-on job steps step env step id step name step run step uses step with " ] \
+    || { echo "the push job has a key not on its allowlist: $_keys"; return 1; }
 }
 cat > "$T/push-allowed" <<'ALLOWED'
 with: client-id: ${{ vars.PINS_BOT_CLIENT_ID }}
@@ -175,6 +183,12 @@ mutant "an App token with more permissions" "not on its allowlist: with: permiss
           permission-workflows: write|'
 mutant "a push job with another env" "not on its allowlist: env: GH_TOKEN" 's|^          BRANCH: ${{ github.ref_name }}$|&\
           GH_TOKEN: ${{ steps.app.outputs.token }}|'
+mutant "a push step with a shell:" "a key not on its allowlist" 's|^          BRANCH: ${{ github.ref_name }}$|&\
+        shell: python3 {0}|'
+mutant "a push job in a container" "a key not on its allowlist" 's|^    needs: pins$|&\
+    container: example.invalid/image|'
+mutant "a push job with defaults" "a key not on its allowlist" 's|^    needs: pins$|&\
+    defaults: { run: { shell: "python3 {0}" } }|'
 mutant "a push job with another action" "not on its allowlist: uses: Mavergreen/shipyard" 's|^      - uses: actions/checkout@v7$|      - uses: Mavergreen/shipyard/.github/actions/install@v1\
       - uses: actions/checkout@v7|'
 grep -qx '          pins="$(sh scripts/pins-bot.sh fill origin/main)"' "$W" || fail "the pins job does not decide by pins-bot.sh fill"
