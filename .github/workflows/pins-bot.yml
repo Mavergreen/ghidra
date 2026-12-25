@@ -30,7 +30,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: false   # this job pushes nothing; its token stays out of .git/config
+          # spec: tests/pins-bot-test.sh -- this job pushes nothing, so its checkout persists no credentials
+          persist-credentials: false
 
       - name: Install mavericks-shipyard
         uses: Mavergreen/shipyard/.github/actions/install@v1
@@ -38,7 +39,9 @@ jobs:
       - name: The zip, commit and source pins of the moved TAG, if they are stale
         id: pin
         env:
-          GH_TOKEN: ${{ github.token }}   # reads only, as this job does; for the release API's rate limit
+          # spec: scripts/pin-ghidra.sh -- GH_TOKEN, when set, authenticates its api.github.com requests;
+          #       this one reads only, as this job does
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           pins="$(sh scripts/pins-bot.sh fill origin/main)"
@@ -69,7 +72,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           set -eu
-          # shellcheck disable=SC2086  # up to four KEY=VALUE words; pins-bot.sh refuses any other shape
+          # shellcheck disable=SC2086  # spec: scripts/pins-bot.sh apply -- up to four KEY=VALUE words; it refuses any other shape
           applied="$(sh scripts/pins-bot.sh apply $PINS)"
           [ "$applied" = changed ] || { echo "the pin file already holds them"; exit 0; }
           git -c user.name='mavergreen-pins-bot[bot]' -c user.email='342268518+mavergreen-pins-bot[bot]@users.noreply.github.com' \
