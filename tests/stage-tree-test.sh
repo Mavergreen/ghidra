@@ -14,6 +14,7 @@ T="$(cd "$T" && pwd)"
 file() { mkdir -p "$(dirname "$1")"; echo "${2:-$1}" > "$1"; }
 P="$T/z/ghidra_9.9_PUBLIC"
 for f in ghidraRun support/analyzeHeadless \
+  Ghidra/Features/Decompiler/os/mac_arm_64/z Extensions/Ghidra/Skeleton/os/mac_arm_64/z \
   Ghidra/Features/Decompiler/os/linux_x86_64/x Ghidra/Features/Decompiler/os/win_x86_64/y \
   Extensions/Ghidra/Skeleton/os/linux_x86_64/x Extensions/Ghidra/Skeleton/os/win_x86_64/y \
   Extensions/Ghidra/Skeleton/os/mac_x86_64/README.txt \
@@ -30,12 +31,17 @@ run() {  # run <zip> <natives> <dest>
 }
 
 D="$T/out dir/Ghidra Tree"
+# spec: build/stage-tree.sh -- the pkg installs as root, so a closed directory stays closed to users
+umask 077
 run "$T/good.zip" "$T/natives" "$D"
+umask 022
 [ "$rc" = 0 ] || fail "good zip: exit $rc: $(cat "$T/e")"
+closed="$(find "$T/out dir" -type d ! -perm -755)"
+[ -z "$closed" ] || fail "under umask 077, directories not world-traversable: $closed"
 for f in ghidraRun support/analyzeHeadless Extensions/Ghidra/Skeleton/os/mac_x86_64/README.txt \
   Ghidra/Features/GhidraServer/os/readme.txt
 do [ -f "$D/$f" ] || fail "$f is missing"; done
-left="$(find "$D" -name 'linux_*' -o -name 'win_*')"
+left="$(find "$D" -name 'linux_*' -o -name 'win_*' -o -name 'mac_arm*')"
 [ -z "$left" ] || fail "other platforms remain: $left"
 for p in Ghidra/Features/Decompiler/os/mac_x86_64/decompile Ghidra/Features/Decompiler/os/mac_x86_64/sleigh \
   GPL/DemanglerGnu/os/mac_x86_64/demangler_gnu_v2_24 GPL/DemanglerGnu/os/mac_x86_64/demangler_gnu_v2_41 \

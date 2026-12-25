@@ -6,6 +6,7 @@
 #          build/build-natives.sh wrote to NATIVES.
 # spec: tests/stage-tree-test.sh
 set -eu
+umask 022
 fail() { echo "stage-tree: $*" >&2; exit 1; }
 [ $# -eq 3 ] || { echo "usage: sh build/stage-tree.sh ZIP NATIVES DEST" >&2; exit 2; }
 zip=$1; natives=$2; dest=$3
