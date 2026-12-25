@@ -38,20 +38,27 @@ outline="$(sed -n 's/.*<line choice="\([^"]*\)".*/\1/p' "$T/x/Distribution" | gr
 
 sh "$PR" list "$T/x" dev.mavergreen.ghidra | sed 's|^\./||' > "$T/list" || fail "pkg_read.sh list failed"
 A='Applications/Mavericks Ghidra.app'
+# spec: build/stage-tree.sh -- the five programs built from source, under Contents/Resources/ghidra
+NATIVES='Ghidra/Features/Decompiler/os/mac_x86_64/decompile
+Ghidra/Features/Decompiler/os/mac_x86_64/sleigh
+GPL/DemanglerGnu/os/mac_x86_64/demangler_gnu_v2_24
+GPL/DemanglerGnu/os/mac_x86_64/demangler_gnu_v2_41
+Ghidra/Features/FileFormats/os/mac_x86_64/lzfse'
+for n in $NATIVES; do
+  cut -f1 "$T/list" | grep -qxF -- "$A/Contents/Resources/ghidra/$n" || fail "the payload lacks $n"
+done
 for p in "$A/Contents/Info.plist" \
-  "$A/Contents/Resources/ghidra/Ghidra/Features/Decompiler/os/mac_x86_64/decompile" \
-  "$A/Contents/Resources/ghidra/Ghidra/Features/Decompiler/os/mac_x86_64/sleigh" \
   usr/local/mavergreen/ghidra/mavergreen.plist \
   'Library/Application Support/Mavergreen/ghidra-updater.app/Contents/Info.plist' \
   Library/LaunchAgents/dev.mavergreen.ghidra-updatecheck.plist
 do
   cut -f1 "$T/list" | grep -qxF -- "$p" || fail "the payload lacks $p"
 done
-awk -F'\t' '$1 == "usr/local/mavergreen/ghidra/bin/analyzeHeadless" { print $2 }' "$T/list" | grep -q '^120' \
-  || fail "bin/analyzeHeadless is not a symlink"
 sh "$PR" payload "$T/x" dev.mavergreen.ghidra "$T/p" './usr/local/mavergreen/ghidra/*' || fail "cannot unpack the product tree"
 for c in $COMMANDS; do
   cut -f1 "$T/list" | grep -qxF -- "usr/local/mavergreen/ghidra/bin/$c" || fail "the payload lacks bin/$c"
+  awk -F'\t' -v p="usr/local/mavergreen/ghidra/bin/$c" '$1 == p { print $2 }' "$T/list" | grep -q '^120' \
+    || fail "bin/$c is not a symlink"
   want="/$A/Contents/Resources/bin/$c"
   got="$(readlink "$T/p/usr/local/mavergreen/ghidra/bin/$c")"
   [ "$got" = "$want" ] || fail "bin/$c links to '$got', not '$want'"
@@ -66,19 +73,29 @@ if sh "$PR" plist "$T/x" requires:1 > /dev/null 2>&1; then fail "the manifest re
 tar -tzf "$SA" > "$T/entries" || fail "cannot list $SA"
 bad="$(grep -v "^ghidra-$V/" "$T/entries" | head -1 || true)"
 [ -z "$bad" ] || fail "the archive holds $bad outside ghidra-$V/"
-for p in "ghidra-$V/Mavericks Ghidra.app/Contents/Info.plist" "ghidra-$V/bin/analyzeHeadless" \
-  "ghidra-$V/Mavericks Ghidra.app/Contents/Resources/ghidra/Ghidra/Features/Decompiler/os/mac_x86_64/decompile"
-do
-  grep -qxF -- "$p" "$T/entries" || fail "the archive lacks $p"
+R="ghidra-$V/Mavericks Ghidra.app/Contents"
+grep -qxF -- "$R/Info.plist" "$T/entries" || fail "the archive lacks $R/Info.plist"
+for n in $NATIVES; do
+  grep -qxF -- "$R/Resources/ghidra/$n" "$T/entries" || fail "the archive lacks $n"
 done
 bad="$(grep -E '(^|/)mavergreen\.plist$|-updater\.app(/|$)' "$T/entries" | head -1 || true)"
 [ -z "$bad" ] || fail "the archive holds a manifest or an updater: $bad"
+tar -tvzf "$SA" > "$T/verbose" || fail "cannot list $SA verbosely"
 for c in $COMMANDS; do
   grep -qxF -- "ghidra-$V/bin/$c" "$T/entries" || fail "the archive lacks bin/$c"
+  awk -v s=" ghidra-$V/bin/$c -> ../Mavericks Ghidra.app/Contents/Resources/bin/$c" \
+    '/^l/ && substr($0, length($0) - length(s) + 1) == s { found = 1 } END { exit !found }' "$T/verbose" \
+    || fail "the archive's bin/$c does not link into the app relatively: $(grep -F " ghidra-$V/bin/$c" "$T/verbose")"
 done
-tar -tvzf "$SA" "ghidra-$V/bin/analyzeHeadless" > "$T/link" || fail "cannot read the archive's bin/analyzeHeadless"
-grep -qF -- "-> ../Mavericks Ghidra.app/Contents/Resources/bin/analyzeHeadless" "$T/link" \
-  || fail "the archive's bin/analyzeHeadless does not link into the app relatively: $(cat "$T/link")"
+
+# spec: build/make-icns.sh -- the committed updater icon is that script's output on the pinned release's
+#       ghidra.ico, which the archive carries
+ico="$R/Resources/ghidra/support/ghidra.ico"
+mkdir "$T/ico"
+tar -xzf "$SA" -C "$T/ico" "$ico" || fail "the archive lacks $ico"
+sh "$REPO/build/make-icns.sh" "$T/ico/$ico" "$T/updater.icns" || fail "build/make-icns.sh failed on the release's ghidra.ico"
+cmp -s "$T/updater.icns" "$REPO/updater/ghidra-updater.icns" \
+  || fail "updater/ghidra-updater.icns is stale: regenerate it with build/make-icns.sh from the release's support/ghidra.ico"
 
 sh "$REPO/build/conformance.sh" "$DIST" "$V" > "$T/conf" 2>&1 || { cat "$T/conf" >&2; fail "artifact conformance refused $DIST"; }
 grep '^conformance: ok' "$T/conf" || { cat "$T/conf" >&2; fail "artifact conformance printed no ok line"; }

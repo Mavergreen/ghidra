@@ -2,11 +2,14 @@
 # platform: host-agnostic
 #   usage: sh build/package.sh DIST
 #          Writes into DIST the standalone archive ghidra-<v>-macos-x86_64.tar.gz first, then the pkg
-#          ghidra-<v>.pkg derived from it (with the Sparkle updater), and build-info-ghidra.txt, and runs
-#          build/conformance.sh on DIST. <v> is $GHIDRA_VERSION, else the repo's VERSION file, else
-#          build/version.sh auto's. The tree is staged from the pinned release zip and the natives in
-#          $GHIDRA_NATIVES, else in natives build/build-natives.sh compiles from the pinned source.
+#          ghidra-<v>.pkg derived from it (with the Sparkle updater), and build-info-ghidra.txt; all three
+#          land in DIST only once build/conformance.sh has passed them. <v> is $GHIDRA_VERSION, else the repo's
+#          VERSION file, else build/version.sh auto's. The tree is staged from the pinned release zip and the
+#          natives in $GHIDRA_NATIVES, else in natives build/build-natives.sh compiles from the pinned source.
 #          Work goes under ${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build} and is removed.
+#          Without git history here, export SOURCE_DATE_EPOCH (else it is the commit time of whatever
+#          repository the current directory is in, or the run fails) and GHIDRA_VERSION or write VERSION
+#          (else version.sh, seeing no tags, picks the N).
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
 TOP="$(cd "$SELF/.." && pwd)"
@@ -91,8 +94,9 @@ sh "$SHIPYARD_SCRIPTS/build-info.sh" "$work/build-info-ghidra.txt" variant=ghidr
   prefix=/usr/local/mavergreen/ghidra identifier=dev.mavergreen.ghidra version="$V" pkg="ghidra-$V.pkg" \
   ghidra-tag="$TAG" ghidra-zip-sha256="$ZIP_SHA256" ghidra-digest="$DIGEST" ghidra-src-sha256="$SRC_SHA256" \
   clang22="$clang22" recaulk="$recaulk" || fail "build-info.sh failed"
+mv "$work/ghidra.pkg" "$work/out/ghidra-$V.pkg"
+mv "$work/build-info-ghidra.txt" "$work/out/build-info-ghidra.txt"
+sh "$SELF/conformance.sh" "$work/out" "$V" || fail "artifact conformance refused the build; DIST is untouched"
 mv "$SA" "$DIST/$SA_NAME"
-mv "$work/ghidra.pkg" "$PKG"
-mv "$work/build-info-ghidra.txt" "$DIST/build-info-ghidra.txt"
-
-sh "$SELF/conformance.sh" "$DIST" "$V"
+mv "$work/out/ghidra-$V.pkg" "$PKG"
+mv "$work/out/build-info-ghidra.txt" "$DIST/build-info-ghidra.txt"
