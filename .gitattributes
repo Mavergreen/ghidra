@@ -1,0 +1,2 @@
+# spec: tests/pin-ghidra-test.sh -- this fixture is a real upstream release body, CRLF line ends and all
+tests/fixtures/ghidra-release-body.md -text -whitespace
