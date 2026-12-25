@@ -29,6 +29,9 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PINFILE="$HERE/components/ghidra/version"
 . "$PINFILE"
 . "$HERE/build/msc.sh"
+for f in mavericks_fetch.sh fetch_pinned_source.sh clone_pinned.sh; do
+  [ -f "$SHIPYARD/$f" ] || fail "the shipyard at $SHIPYARD has no $f: install a current shipyard pkg"
+done
 . "$SHIPYARD/mavericks_fetch.sh"
 grep -q '^SRC_SHA256=[0-9a-f]*$' "$PINFILE" || fail "components/ghidra/version has no SRC_SHA256=... line"
 T="$(mktemp -d "${TMPDIR:-/tmp}/pin-source-tarball.XXXXXX")"

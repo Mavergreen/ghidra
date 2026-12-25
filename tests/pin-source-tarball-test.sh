@@ -94,4 +94,12 @@ mv "$T/gone.tar.gz" "$T/tarballs/$n-$C.tar.gz"
 grep -v '^SRC_SHA256=' "$T/stale" > "$T/bad"; cp "$T/bad" "$V"
 run; want 1 "no SRC_SHA256 line"
 cmp -s "$T/bad" "$V" || fail "no SRC_SHA256 line: wrote the pin file"
+
+# A shipyard from before these scripts is named as such, not reported as a failed fetch
+mkdir "$T/old"; cp "$T/shipyard/mavericks_fetch.sh" "$T/old/"; cp "$T/stale" "$V"
+rc=0
+TMPDIR="$T/tmp" SHIPYARD_SCRIPTS="$T/old" sh "$R/scripts/pin-source-tarball.sh" > "$T/out" 2>&1 || rc=$?
+want 1 "an old shipyard"
+grep -q "has no fetch_pinned_source.sh.*install a current shipyard" "$T/out" || fail "old shipyard: $(cat "$T/out")"
+cmp -s "$T/stale" "$V" || fail "an old shipyard: wrote the pin file"
 echo "pin-source-tarball-test: PASS"
