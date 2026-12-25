@@ -104,12 +104,16 @@ invariants() {  # invariants <workflow>: prints the first one it breaks, and fai
   if grep '^pins:' "$T/jobs" | grep -Eq 'git push|create-github-app-token|PINS_BOT'; then echo "the pins job can write"; return 1; fi
   grep -q '^pins:           persist-credentials: false' "$T/jobs" || { echo "the pins job's checkout persists its credentials"; return 1; }
   if grep '^push:' "$T/jobs" | grep -q 'github\.token'; then echo "the push job touches upstream's bytes: it reads with github.token"; return 1; fi
-  # spec: .github/workflows/pins-bot.yml's header -- an allowlist, not a denylist: any action or shell line
-  #       the push job gains (wget, gh release download, git fetch, ...) fails until it is added below
+  # spec: .github/workflows/pins-bot.yml's header -- an allowlist, not a denylist: any action, with:/env:
+  #       input or shell line the push job gains (wget, gh release download, git fetch, ...) fails until it is added below
   awk 'function ind(l) { match(l, /^ */); return RLENGTH }
     /^jobs:$/ { seen = 1; next } seen && /^  [a-z-]+:$/ { j = $1; r = 0; next } j != "push:" { next }
     r && (/^ *$/ || ind($0) > ri) { if ($0 !~ /^ *$/) { sub(/^ */, ""); print } next }
     { r = 0 }
+    w && (/^ *$/ || ind($0) > wi) { if ($0 !~ /^ *(#.*)?$/) { sub(/^ */, ""); print b ": " $0 } next }
+    { w = 0 }
+    /^ *(- )?(with|env): *$/ { wi = ind($0); w = 1; b = $0; sub(/^ *(- )?/, "", b); sub(/: *$/, "", b); next }
+    /^ *(- )?(with|env): *[^ ]/ { sub(/^ *(- )?/, ""); print; next }
     /^ *(- )?run: *[|>]?-? *$/ { ri = ind($0); r = 1; next }
     /^ *(- )?(run|uses):/ { sub(/^ *(- )?/, ""); print }' "$1" > "$T/push-lines"
   : > "$T/push-not"
@@ -124,6 +128,12 @@ invariants() {  # invariants <workflow>: prints the first one it breaks, and fai
   grep -qx 'push:     needs: pins' "$T/jobs" || { echo "the push job does not need the pins job"; return 1; }
 }
 cat > "$T/push-allowed" <<'ALLOWED'
+with: client-id: ${{ vars.PINS_BOT_CLIENT_ID }}
+with: private-key: ${{ secrets.PINS_BOT_PRIVATE_KEY }}
+with: permission-contents: write
+with: token: ${{ steps.app.outputs.token }}
+env: PINS: ${{ needs.pins.outputs.pins }}
+env: BRANCH: ${{ github.ref_name }}
 set -eu
 # shellcheck disable=SC2086  # spec: scripts/pins-bot.sh apply -- up to four KEY=VALUE words; it refuses any other shape
 applied="$(sh scripts/pins-bot.sh apply $PINS)"
@@ -156,6 +166,15 @@ mutant "a push job that wgets" "not on its allowlist: wget" 's|^          set -e
 mutant "a push job that fetches upstream with git" "not on its allowlist: git fetch" 's|^          git push origin "HEAD:refs/heads/$BRANCH"$|          git fetch https://github.com/NationalSecurityAgency/ghidra \&\& git push origin "HEAD:refs/heads/$BRANCH"|'
 mutant "a push job step that downloads upstream" "not on its allowlist: run: gh api" 's|^      - uses: actions/checkout@v7$|      - run: gh api repos/NationalSecurityAgency/ghidra/zipball > x\
       - uses: actions/checkout@v7|'
+mutant "a push job checking out upstream" "not on its allowlist: with: repository: NationalSecurityAgency/ghidra" 's|^          token: ${{ steps.app.outputs.token }}$|&\
+          repository: NationalSecurityAgency/ghidra|'
+mutant "a push job checking out another ref" "not on its allowlist: with: ref: main" 's|^          token: ${{ steps.app.outputs.token }}$|&\
+          ref: main|'
+mutant "a push job with another token" 'not on its allowlist: with: token: ${{ secrets.SOME_PAT }}' 's|^          token: ${{ steps.app.outputs.token }}$|          token: ${{ secrets.SOME_PAT }}|'
+mutant "an App token with more permissions" "not on its allowlist: with: permission-workflows: write" 's|^          permission-contents: write$|&\
+          permission-workflows: write|'
+mutant "a push job with another env" "not on its allowlist: env: GH_TOKEN" 's|^          BRANCH: ${{ github.ref_name }}$|&\
+          GH_TOKEN: ${{ steps.app.outputs.token }}|'
 mutant "a push job with another action" "not on its allowlist: uses: Mavergreen/shipyard" 's|^      - uses: actions/checkout@v7$|      - uses: Mavergreen/shipyard/.github/actions/install@v1\
       - uses: actions/checkout@v7|'
 grep -qx '          pins="$(sh scripts/pins-bot.sh fill origin/main)"' "$W" || fail "the pins job does not decide by pins-bot.sh fill"
