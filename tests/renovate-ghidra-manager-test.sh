@@ -36,6 +36,11 @@ for bad in '9.8.7;x' '9.8.7 x' '9.8.7$(x)' '9.8.7/../x' 'x9.8.7' '9..8' '.9.8'; 
   [ -z "$(extract "TAG=Ghidra_${bad}_build" "$re" currentValue)" ] || fail "the match takes TAG=Ghidra_${bad}_build"
   [ -z "$(extract "Ghidra_${bad}_build" "$ev" version)" ] || fail "extractVersionTemplate takes Ghidra_${bad}_build"
 done
+for bad in 'TAG=Ghidra_9.8.7_buildX' 'TAG=Ghidra_9.8.7_build.1' 'TAG=Ghidra_9.8.7_build_2'; do
+  [ -z "$(extract "$bad" "$re" currentValue)" ] || fail "the match takes $bad"
+done
+[ "$(extract 'TAG=Ghidra_9.8.7_build
+ZIP=x' "$re" currentValue)" = 9.8.7 ] || fail "the match on a TAG line with more lines after it"
 moved="$(jq -nr --arg s "$file" --arg re "$re" --arg old "$want" '$s | match($re).captures[0] as $c | .[0:$c.offset] + "99.1" + .[$c.offset + $c.length:]')"
 printf '%s\n' "$moved" | grep -qx 'TAG=Ghidra_99.1_build' || fail "a bump would write: $(printf '%s\n' "$moved" | grep TAG)"
 
