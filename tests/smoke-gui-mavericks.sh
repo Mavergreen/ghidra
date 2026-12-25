@@ -104,7 +104,22 @@ since_launch() {
 }
 
 # platform: 10.9's /usr/bin/env has no -u
-( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ) || fail "open -a $APP failed"
+if ! ( unset JAVA_HOME; PATH=/usr/bin:/bin; export PATH; exec open -a "$APP" ); then
+  # platform: open says only LaunchServices' -10810 when the launcher exits early, and LaunchServices
+  #           keeps none of its output (a 10.9 guest whose session AWT called headless, mavericks-vm
+  #           before v1.0.132); so the system log's last lines are shown, and the launcher is run
+  #           directly, in the environment LaunchServices gives an app, for up to 20 s, to say why
+  echo "smoke-gui-mavericks: open -a refused $APP; the system log's last lines:" >&2
+  tail -n 25 /var/log/system.log >&2 || true
+  echo "smoke-gui-mavericks: the app's launcher, run directly, says:" >&2
+  ( cd /; exec env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TMPDIR="${TMPDIR:-/tmp}" \
+      PATH=/usr/bin:/bin:/usr/sbin:/sbin "$APP/Contents/MacOS/launcher" ) < /dev/null > "$T/direct" 2>&1 &
+  d=$!; n=0
+  while alive "$d" && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+  if alive "$d"; then echo "(still running after 20 s; stopping it)" >&2; fi
+  cat "$T/direct" >&2
+  fail "open -a $APP failed"
+fi
 n=0
 until since_launch | grep -qF "$STARTED"; do
   n=$((n + 1))
