@@ -1,10 +1,12 @@
 #!/bin/sh
 # platform: macOS-only -- it starts the installed app in the Aqua session of Mac OS X 10.9
 #   usage: sh tests/smoke-gui-mavericks.sh VERSION
-#          Opens Mavericks Ghidra VERSION as Finder does, waits for the front end, checks that the Dock
-#          shows its java alone, named Ghidra and given the app's icon, fails on any ERROR or Exception
-#          it logged, and quits it. GHIDRA_APP points it at another copy of the app. The
-#          user's preferences and java_home.save are set aside for the run and put back after it.
+#          Opens Mavericks Ghidra VERSION as Finder does, waits for the front end and its window, checks
+#          that the Dock shows its java alone, named Ghidra and given the app's icon, fails on any
+#          WARN, ERROR or Exception it logged, and quits it. GHIDRA_APP points it at another copy of the
+#          app. The user's preferences, java_home.save and ~/Library/ghidra/lastrun are set aside for the
+#          run, in ~/Library/ghidra/smoke-gui-mavericks.backup, and put back after it; a run that could not
+#          put them back leaves them there, and the next run refuses to start until they are put back.
 #          Exit 77 off Darwin 13, without an Aqua session, or without VERSION.
 set -eu
 unset CDPATH
@@ -23,6 +25,12 @@ JDK=/usr/local/mavergreen/jdk25
 # platform: ~/Library/ghidra/ghidra_<upstream>_PUBLIC is where 12.2 on 10.9 wrote preferences and
 #           application.log
 SETTINGS="$HOME/Library/ghidra/ghidra_${V%-mavericks.*}_PUBLIC"
+# spec: Ghidra_12.2_build, Ghidra/Features/Base/src/main/java/ghidra/GhidraRun.java writes the install
+#       directory to "lastrun" in the settings directory's parent
+LASTRUN="$HOME/Library/ghidra/lastrun"
+# spec: tests/smoke-gui-mavericks.sh usage -- the backup sits beside the settings, not in $TMPDIR, so
+#       that a run killed with SIGKILL or cut short by a reboot leaves it where the next run finds it
+BACKUP="$HOME/Library/ghidra/smoke-gui-mavericks.backup"
 # spec: Ghidra_12.2_build, Ghidra/Features/Base/src/main/java/ghidra/framework/GhidraApplicationConfiguration.java:
 #       USER_AGREEMENT_PROPERTY_NAME, and showUserAgreement() shows no dialog when it is "ACCEPT"
 AGREEMENT_KEY=USER_AGREEMENT
@@ -52,6 +60,15 @@ launcher_pid() {
     | awk 'NR == 1 { print $1 }'
 }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+tree_of() {  # tree_of <pid>...: those processes and all their descendants, a pid a line
+  ps axww -o pid= -o ppid= | awk -v roots="$*" '
+    BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) mine[r[i]] = 1 }
+    { parent[$1] = $2 }
+    END {
+      do { more = 0; for (p in parent) if (!(p in mine) && (parent[p] in mine)) { mine[p] = 1; more = 1 } } while (more)
+      for (p in mine) if (p in parent) print p
+    }'
+}
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/ghidra gui smoke.XXXXXX")"
 JPID=; LPID=; saved=
@@ -68,28 +85,34 @@ stop_ghidra() {
     sleep 1
   done
 }
+set_aside() {  # set_aside <function>: calls it with each file the run sets aside
+  for p in "$SETTINGS/preferences" "$SETTINGS/java_home.save" "$LASTRUN"; do "$1" "$p" || return 1; done
+}
+back_up() { [ ! -f "$1" ] || cp -p "$1" "$BACKUP/${1##*/}"; }
+put_back() {  # the file as it was before the run, or none where there was none
+  rm -f "$1"
+  [ ! -f "$BACKUP/${1##*/}" ] || cp -p "$BACKUP/${1##*/}" "$1"
+}
 cleanup() {
   if ! stop_ghidra; then
     echo "smoke-gui-mavericks: Ghidra ignored SIGTERM; killing $JPID $LPID" >&2
     kill -9 $JPID $LPID 2>/dev/null || true
   fi
-  if [ -n "$saved" ]; then
-    for f in preferences java_home.save; do
-      rm -f "$SETTINGS/$f"
-      if [ -f "$T/$f" ]; then
-        cp -p "$T/$f" "$SETTINGS/$f" || { echo "smoke-gui-mavericks: your $f is left in $T" >&2; return; }
-      fi
-    done
-  fi
   rm -rf "$T"
+  if [ -n "$saved" ]; then
+    if set_aside put_back; then rm -rf "$BACKUP"
+    else echo "smoke-gui-mavericks: what the run set aside is left in $BACKUP" >&2
+    fi
+  fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir -p "$SETTINGS"
-for f in preferences java_home.save; do
-  [ ! -f "$SETTINGS/$f" ] || cp -p "$SETTINGS/$f" "$T/$f"
-done
+[ ! -e "$BACKUP" ] || fail "$BACKUP is left from a run that could not put back the files it holds:" \
+  "move them back to $SETTINGS and $LASTRUN (where it holds none, there was none), then remove it"
+mkdir "$BACKUP" || fail "cannot create $BACKUP"
+set_aside back_up || { rm -rf "$BACKUP"; fail "cannot back up the user's files into $BACKUP"; }
 saved=1
 rm -f "$SETTINGS/java_home.save"
 printf '%s=%s\n' "$AGREEMENT_KEY" "$AGREEMENT_VALUE" > "$SETTINGS/preferences"
@@ -148,10 +171,12 @@ say "launcher pid ${LPID:-none}, arguments after ghidra.GhidraRun: launcher [$( 
 #           all of them at once, because indexing them one by one failed (-1719) in a 10.9 run
 ids="$(osascript -e 'tell application "System Events" to get unix id of every process whose background only is false' 2>&1)" \
   || fail "System Events did not list the Dock's processes: $ids"
-ours="$(printf '%s\n' "$ids" | tr ', ' '\n\n' | grep -x -e "$JPID" -e "${LPID:-0}" | tr '\n' ' ' || true)"
-set -- $ours
 # spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "one Dock icon, named Ghidra, with the app's
-#       icon, not a second generic java icon"
+#       icon, not a second generic java icon": the launch's processes are the launcher and all it started,
+#       at any depth, so a java that launch.sh or Ghidra started with a Dock icon of its own counts too
+tree_of "$LPID" "$JPID" > "$T/tree"
+ours="$(printf '%s\n' "$ids" | tr ', ' '\n\n' | grep -Fx -f "$T/tree" | tr '\n' ' ' || true)"
+set -- $ours
 [ $# -eq 1 ] && [ "$1" = "$JPID" ] || fail "the launch has $# Dock processes (pids $ours), not java $JPID alone"
 label="$(lsappinfo info -only LSDisplayName "$JPID")" || fail "lsappinfo cannot read java $JPID"
 [ "$label" = '"LSDisplayName"="Ghidra"' ] || fail "the Dock names java $JPID $label, not Ghidra"
@@ -166,9 +191,40 @@ if ps eww -o command= -p "$JPID" | grep -q ' JDK_JAVA_OPTIONS='; then
 fi
 say "Dock: one process, java $JPID, $label, -Xdock:icon from the app, no JDK_JAVA_OPTIONS"
 
+# platform: stock 10.9's /usr/bin/python 2.7.5 has PyObjC's Quartz (package com.apple.pkg.BSD), whose
+#           CGWindowListCopyWindowInfo lists the session's on-screen windows with their owner's pid
+#           (measured on 10.9.5 in an Aqua session, from a shell: Finder's and Safari's windows, at layer
+#           0, with their sizes and titles); a window on screen is what "the front end started" means to
+#           a user, beyond the log line. That it lists Ghidra's in the CI guest is UNVERIFIED.
+windows() {  # windows <pid>: "<width>x<height> <title>" for each normal window of <pid> on screen
+  /usr/bin/python -c '
+import sys, Quartz
+pid = int(sys.argv[1])
+ws = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []
+for w in ws:
+    b = w.get("kCGWindowBounds") or {}
+    if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == 0 and b.get("Width", 0) > 0 and b.get("Height", 0) > 0:
+        print("%dx%d %s" % (b["Width"], b["Height"], (w.get("kCGWindowName") or "").encode("utf-8")))
+' "$1"
+}
+windows "$JPID" > "$T/windows" 2> "$T/windows.err" || fail "the window list could not be read: $(cat "$T/windows.err")"
+[ -s "$T/windows" ] || fail "java $JPID shows no window, though it logged '$STARTED'"
+say "windows of java $JPID: $(tr '\n' ';' < "$T/windows")"
+
 alive "$JPID" || { since_launch | tail -40 >&2; fail "Ghidra's java $JPID died before the smoke stopped it"; }
 
 stop_ghidra || fail "Ghidra did not exit within 60 s of SIGTERM to java $JPID"
 since_launch > "$T/log"
-if grep -E 'ERROR|Exception' "$T/log" >&2; then fail "$LOG has ERROR or Exception lines since launch"; fi
+# spec: Ghidra_12.2_build, Ghidra/Framework/Docking/src/main/java/docking/DockingErrorDisplay.java and
+#       Ghidra/Framework/Utility/src/main/java/ghidra/util/ConsoleErrorDisplay.java: a warning dialog
+#       (Msg.showWarn, such as GhidraRun.java's "Missing Native Components" when there is no decompiler)
+#       is logged at WARN as "<title>: <message>", and
+#       Generic.jar's log4j-appender-rolling-file.xml lays out application.log's lines as
+#       "%d{yyyy-MM-dd HH:mm:ss} %-5p (%c{1}) %m"
+# platform: two starts of the 12.2-mavericks.1 front end on 10.9.5 (application.log, 2026-12-23 03:29 and
+#           03:30) logged no WARN line; whether a first start in the CI guest does is UNVERIFIED, and any
+#           WARN line it logs fails the run until it is matched here as known
+if grep -E '^[0-9-]+ [0-9:]+ WARN |ERROR|Exception' "$T/log" >&2; then
+  fail "$LOG has WARN, ERROR or Exception lines since launch"
+fi
 say "PASS ($V)"
