@@ -1,0 +1,1 @@
+Java programs that Ghidra starts no longer take its Dock icon, and the app honours the memory setting in Ghidra's own launch script.
