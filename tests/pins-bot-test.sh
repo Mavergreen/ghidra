@@ -119,7 +119,7 @@ mutant "a writing GITHUB_TOKEN" "not read-only" 's/^      contents: read$/      
 mutant "persisted credentials" "persists its credentials" 's/persist-credentials: false/persist-credentials: true/'
 mutant "a push job that needs nothing" "does not need the pins job" '/^    needs: pins$/d'
 mutant "a default permission" "a default permission is granted" 's/^permissions: {}$/permissions: write-all/'
-# the two jobs' split: the job that reads upstream holds nothing that writes, the job that writes reads nothing upstream
+# spec: .github/workflows/pins-bot.yml's header -- the job that reads upstream holds nothing that writes, and the job that writes reads nothing upstream
 mutant "a pins job that pushes" "the pins job can write" 's|^          echo "pins=$pins" >> "$GITHUB_OUTPUT"$|          git push origin HEAD|'
 mutant "a pins job with the App's key" "the pins job can write" 's|^          GH_TOKEN: ${{ github.token }}.*|          GH_TOKEN: ${{ secrets.PINS_BOT_PRIVATE_KEY }}|'
 mutant "a push job that runs pin-ghidra.sh" "the push job touches upstream" 's|^          git push origin "HEAD:refs/heads/$BRANCH"$|          sh scripts/pin-ghidra.sh \&\& git push origin "HEAD:refs/heads/$BRANCH"|'
