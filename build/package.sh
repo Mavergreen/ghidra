@@ -44,7 +44,15 @@ done
 build_root="${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build}"
 mkdir -p "$build_root"
 work="$(mktemp -d "$build_root/ghidra-package.XXXXXX")" || fail "no scratch directory in $build_root"
-trap 'rm -rf "$work"' EXIT
+pub=; renaming=; published=
+cleanup() {  # all three artifacts land in DIST, or none
+  if [ -n "$renaming" ] && [ -z "$published" ]; then
+    rm -f "$DIST/$SA_NAME" "$PKG" "$DIST/build-info-ghidra.txt"
+  fi
+  [ -z "$pub" ] || rm -rf "$pub"
+  rm -rf "$work"
+}
+trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 SA=$work/out/$SA_NAME
 mkdir "$work/out"
@@ -97,6 +105,12 @@ sh "$SHIPYARD_SCRIPTS/build-info.sh" "$work/build-info-ghidra.txt" variant=ghidr
 mv "$work/ghidra.pkg" "$work/out/ghidra-$V.pkg"
 mv "$work/build-info-ghidra.txt" "$work/out/build-info-ghidra.txt"
 sh "$SELF/conformance.sh" "$work/out" "$V" || fail "artifact conformance refused the build; DIST is untouched"
-mv "$SA" "$DIST/$SA_NAME"
-mv "$work/out/ghidra-$V.pkg" "$PKG"
-mv "$work/out/build-info-ghidra.txt" "$DIST/build-info-ghidra.txt"
+# The work directory may be on another filesystem, where mv copies; so copy into a scratch directory in DIST first,
+# and only then rename each into place.
+pub="$(mktemp -d "$DIST/.package.XXXXXX")" || fail "no scratch directory in $DIST"
+mv "$SA" "$work/out/ghidra-$V.pkg" "$work/out/build-info-ghidra.txt" "$pub/"
+renaming=yes
+mv "$pub/$SA_NAME" "$DIST/$SA_NAME"
+mv "$pub/ghidra-$V.pkg" "$PKG"
+mv "$pub/build-info-ghidra.txt" "$DIST/build-info-ghidra.txt"
+published=yes
