@@ -5,7 +5,8 @@
 #          ghidra-<v>.pkg derived from it (with the Sparkle updater), and build-info-ghidra.txt; all three
 #          land in DIST only once build/conformance.sh has passed them. <v> is $GHIDRA_VERSION, else the repo's
 #          VERSION file, else build/version.sh auto's. The tree is staged from the pinned release zip and the
-#          natives in $GHIDRA_NATIVES, else in natives build/build-natives.sh compiles from the pinned source.
+#          natives in $GHIDRA_NATIVES (then the source is not fetched), else in natives build/build-natives.sh
+#          compiles from the pinned source.
 #          Work goes under ${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build} and is removed.
 #          Without git history here, export SOURCE_DATE_EPOCH (else it is the commit time of whatever
 #          repository the current directory is in, or the run fails) and GHIDRA_VERSION or write VERSION
@@ -58,9 +59,9 @@ SA=$work/out/$SA_NAME
 mkdir "$work/out"
 
 . "$TOP/components/ghidra/version"
-sh "$SELF/fetch-ghidra.sh" "$work/fetch" > "$work/fetched" || fail "build/fetch-ghidra.sh failed"
-zip="$(sed -n 's/^zip=//p' "$work/fetched")"
 natives="${GHIDRA_NATIVES:-}"
+sh "$SELF/fetch-ghidra.sh" ${natives:+--zip-only} "$work/fetch" > "$work/fetched" || fail "build/fetch-ghidra.sh failed"
+zip="$(sed -n 's/^zip=//p' "$work/fetched")"
 if [ -z "$natives" ]; then
   src="$(sed -n 's/^src=//p' "$work/fetched")"
   natives=$work/natives

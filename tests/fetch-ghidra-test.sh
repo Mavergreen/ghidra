@@ -2,7 +2,8 @@
 # platform: host-agnostic
 #   usage: sh tests/fetch-ghidra-test.sh
 #          build/fetch-ghidra.sh against a fixture release zip and source tarball served as file:// URLs:
-#          it prints zip= and src=, and refuses an empty pin, a wrong hash, and a zip of another version.
+#          it prints zip= and src=, and refuses an empty pin, a wrong hash, and a zip of another version;
+#          --zip-only prints zip= alone, never fetching the source.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 fail() { echo "fetch-ghidra-test: FAIL: $*" >&2; exit 1; }
@@ -35,10 +36,10 @@ pins() {  # pins: the good pin file, then each KEY=value argument replaces its l
     sed "s|^${kv%%=*}=.*|$kv|" "$R/components/ghidra/version" > "$T/pin" && cp "$T/pin" "$R/components/ghidra/version"
   done
 }
-run() {
+run() {  # run [--zip-only]
   rc=0
   MAVERICKS_SOURCE_CACHE="$T/cache" MAVERICKS_CODELOAD="file://$T/codeload" GHIDRA_RELEASES_URL="file://$T/releases" \
-    SHIPYARD_FETCH_TRIES=1 sh "$R/build/fetch-ghidra.sh" "$T/out dir" > "$T/o" 2> "$T/e" || rc=$?
+    SHIPYARD_FETCH_TRIES=1 sh "$R/build/fetch-ghidra.sh" "$@" "$T/out dir" > "$T/o" 2> "$T/e" || rc=$?
 }
 refused() {  # refused <what> <text stderr must hold>...
   what=$1; shift
@@ -68,5 +69,13 @@ refused "a wrong SRC_SHA256" SRC_SHA256
 
 mkzip 9.8; pins
 refused "a zip of another version" 9.8 9.9
+
+mkzip 9.9; pins "SRC_SHA256=$Z"; rm -rf "$T/out dir"
+run --zip-only; [ "$rc" = 0 ] || fail "--zip-only: exit $rc: $(cat "$T/e")"
+[ "$(cat "$T/o")" = "zip=$T/cache/$ZIP" ] || fail "--zip-only printed: $(cat "$T/o")"
+[ ! -e "$T/out dir/src" ] || fail "--zip-only fetched the source"
+pins "ZIP_SHA256=$Z"
+run --zip-only; [ "$rc" != 0 ] && [ ! -s "$T/o" ] && grep -qF ZIP_SHA256 "$T/e" || fail "--zip-only took a wrong ZIP_SHA256: exit $rc"
+run --zap; [ "$rc" = 2 ] || fail "an unknown option: exit $rc, not 2"
 
 echo "fetch-ghidra-test: PASS"
