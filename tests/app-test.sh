@@ -88,7 +88,7 @@ CFBundleDisplayName=Mavericks Ghidra
 CFBundleShortVersionString=9.9-mavericks.1
 CFBundleVersion=9.9-mavericks.1
 LSMinimumSystemVersion=10.9
-CFBundleIconFile=ghidra
+CFBundleIconFile=ghidra.icns
 CFBundlePackageType=APPL
 CFBundleInfoDictionaryVersion=6.0
 EOT

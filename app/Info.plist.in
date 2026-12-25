@@ -16,8 +16,9 @@
   <string>@VERSION@</string>
   <key>LSMinimumSystemVersion</key>
   <string>10.9</string>
+  <!-- With .icns: LaunchServices takes a bare "ghidra" for Resources/ghidra, Ghidra's directory. -->
   <key>CFBundleIconFile</key>
-  <string>ghidra</string>
+  <string>ghidra.icns</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key>

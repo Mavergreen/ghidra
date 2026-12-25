@@ -1,8 +1,9 @@
 #!/bin/sh
 # platform: macOS-only -- it starts the installed app in the Aqua session of Mac OS X 10.9
 #   usage: sh tests/smoke-gui-mavericks.sh VERSION
-#          Opens Mavericks Ghidra VERSION as Finder does, waits for the front end and its window, checks
-#          that the Dock shows its java alone, named Ghidra and given the app's icon, fails on any
+#          Checks that Finder shows Mavericks Ghidra VERSION with its own icon, opens it as Finder does,
+#          waits for the front end and its window, checks that the Dock shows its java alone, named
+#          Ghidra and given the app's icon, fails on any
 #          WARN, ERROR or Exception it logged, and quits it. GHIDRA_APP points it at another copy of the
 #          app. The user's preferences, java_home.save and ~/Library/ghidra/lastrun are set aside for the
 #          run, in ~/Library/ghidra/smoke-gui-mavericks.backup, and put back after it; a run that could not
@@ -47,6 +48,22 @@ MATCH="${APPREAL#/private}"
 got="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" \
   || fail "cannot read $APP's version"
 [ "$got" = "$V" ] || fail "$APP is version $got, not $V"
+# platform: LaunchServices gives an app whose icon it cannot use the generic application icon, and says
+#           nothing (measured on 10.9.5: CFBundleIconFile "ghidra" named Resources/ghidra, the directory,
+#           not ghidra.icns), so the icon Finder shows is compared with the generic one
+got="$(/usr/bin/python - "$APP" <<'EOT'
+import sys
+from AppKit import NSWorkspace, NSFileTypeForHFSTypeCode, NSMakeSize
+def bits(icon):
+    icon.setSize_(NSMakeSize(128, 128))
+    return icon.TIFFRepresentation()
+w = NSWorkspace.sharedWorkspace()
+generic = bits(w.iconForFileType_(NSFileTypeForHFSTypeCode(0x4150504c)))  # 'APPL'
+print("generic" if bits(w.iconForFile_(sys.argv[1])).isEqualToData_(generic) else "own")
+EOT
+)" || fail "cannot read the icon Finder shows for $APP"
+[ "$got" = own ] || fail "Finder shows the generic application icon for $APP"
+say "Finder: the app has its own icon"
 
 processes() { ps axww -o pid= -o command=; }
 running="$(processes | grep -F ' ghidra.GhidraRun' | grep -v grep || true)"
