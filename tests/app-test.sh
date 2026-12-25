@@ -137,8 +137,7 @@ edited 4G 's/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=4G;/'
 edited '4 G' "s/^MAXMEM_DEFAULT=\$/MAXMEM_DEFAULT='4 G'/"
 edited '' '/^MAXMEM_DEFAULT=$/d'
 edited '' 's/^MAXMEM_DEFAULT=$/# MAXMEM_DEFAULT=9G/'
-edited 4G 's/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=4G\
-  # MAXMEM_DEFAULT=9G/'
+edited 4G "s/^MAXMEM_DEFAULT=\$/$(printf 'MAXMEM_DEFAULT=4G\\\n%s' '# MAXMEM_DEFAULT=9G')/"
 maxmem_is 3G GHIDRA_MAXMEM=3G
 maxmem_is 2G GHIDRA_MAXMEM=3G GHIDRA_GUI_MAXMEM=2G
 cp "$T/ghidraRun.orig" "$TREE/ghidraRun"

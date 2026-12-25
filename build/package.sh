@@ -105,8 +105,7 @@ sh "$SHIPYARD_SCRIPTS/build-info.sh" "$work/build-info-ghidra.txt" variant=ghidr
 mv "$work/ghidra.pkg" "$work/out/ghidra-$V.pkg"
 mv "$work/build-info-ghidra.txt" "$work/out/build-info-ghidra.txt"
 sh "$SELF/conformance.sh" "$work/out" "$V" || fail "artifact conformance refused the build; DIST is untouched"
-# The work directory may be on another filesystem, where mv copies; so copy into a scratch directory in DIST first,
-# and only then rename each into place.
+# platform: mv across filesystems copies, so it can stop partway; a rename within one filesystem does not.
 pub="$(mktemp -d "$DIST/.package.XXXXXX")" || fail "no scratch directory in $DIST"
 mv "$SA" "$work/out/ghidra-$V.pkg" "$work/out/build-info-ghidra.txt" "$pub/"
 renaming=yes
