@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: macOS-only -- it runs the installed product on Mac OS X 10.9
 #   usage: sh tests/smoke-mavericks.sh VERSION
-#          The installed Ghidra VERSION runs its five natives and decompiles a function of /bin/ls with
+#          The installed Ghidra VERSION runs its five natives and decompiles /bin/ls's entry point with
 #          no JAVA_HOME, on jdk25. GHIDRA_APP and GHIDRA_BIN point it at another copy (an extracted
 #          archive), which has no installed manifest to check. Exit 77 off Darwin 13 or without VERSION.
 set -eu
@@ -64,6 +64,9 @@ rc=0
 grep 'DECOMPILED-' "$T/headless.log" || true
 [ "$rc" = 0 ] || { tail -40 "$T/headless.log" >&2; fail "analyzeHeadless exited $rc"; }
 # platform: analyzeHeadless exits 0 when a post-script throws, so only the script's own line is proof
-grep -q 'DECOMPILED-OK [1-9]' "$T/headless.log" || { tail -40 "$T/headless.log" >&2; fail "no DECOMPILED-OK"; }
+# spec: tests/ghidra_scripts/DecompileEntry.java -- it names the function it decompiled, entry when it is the
+#       program's own entry point
+grep -q 'DECOMPILED-OK [1-9][0-9]* entry at ' "$T/headless.log" \
+  || { tail -40 "$T/headless.log" >&2; fail "no DECOMPILED-OK for the entry point of /bin/ls"; }
 grep -F "(build $build" "$T/headless.log" || { head -20 "$T/headless.log" >&2; fail "Ghidra did not run on $JDK ($build)"; }
 echo "smoke-mavericks: PASS ($V)"

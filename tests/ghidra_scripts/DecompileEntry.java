@@ -5,6 +5,8 @@ import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
+import ghidra.program.model.symbol.Symbol;
+import ghidra.program.model.symbol.SymbolTable;
 
 public class DecompileEntry extends GhidraScript {
 
@@ -28,15 +30,29 @@ public class DecompileEntry extends GhidraScript {
 			if (!c.contains("{")) {
 				fail("decompile of " + function.getName() + " gave no C body");
 			}
-			println("DECOMPILED-OK " + c.length());
+			println("DECOMPILED-OK " + c.length() + " " + function.getName() + " at " +
+				function.getEntryPoint());
 		}
 		finally {
 			decompiler.dispose();
 		}
 	}
 
+	// spec: Ghidra_12.2_build, Ghidra/Features/Base/src/main/java/ghidra/app/util/opinion/
+	//       MachoProgramBuilder.java, processEntryPoint(): the Mach-O loader labels the program's
+	//       entry point (LC_MAIN, LC_UNIXTHREAD or LC_THREAD) "entry" and adds it as an external entry point,
+	//       as it adds every export; so the label picks it out, and the others are the fallback.
 	private Function entryFunction() {
-		AddressIterator entries = currentProgram.getSymbolTable().getExternalEntryPointIterator();
+		SymbolTable symbols = currentProgram.getSymbolTable();
+		for (Symbol symbol : symbols.getGlobalSymbols("entry")) {
+			if (symbols.isExternalEntryPoint(symbol.getAddress())) {
+				Function function = getFunctionAt(symbol.getAddress());
+				if (function != null) {
+					return function;
+				}
+			}
+		}
+		AddressIterator entries = symbols.getExternalEntryPointIterator();
 		while (entries.hasNext()) {
 			Function function = getFunctionAt(entries.next());
 			if (function != null) {
