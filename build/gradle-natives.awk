@@ -59,7 +59,7 @@ function enclosing(kind,    i) {
 }
 
 function open_block(head,    w) {
-  if (head ~ /cppCompiler|cCompiler|linker/ && !within("other")) unparsed(head)
+  if ((head ~ /cppCompiler|cCompiler|linker/ && !within("other")) || (head ~ DOTTED && !within("sources"))) unparsed(head)
   depth++; type[depth] = ""; name[depth] = ""
   w = head; gsub(/[ \t]/, "", w)
   if (head ~ /\(NativeExecutableSpec\)/) {
@@ -136,6 +136,8 @@ function statement(s,    n, i, v, lang, flag, who, skipped) {
     unparsed(s)
     return
   }
+  # spec: tests/natives-drift-test.sh: a dotted path adds sources with no sources{} block around it
+  if (s ~ DOTTED) { unparsed(s); return }
   if (s !~ /cppCompiler|cCompiler|linker/ || within("other")) return
   lang = s ~ /cppCompiler/ ? "cpp" : "c"
   if (type[depth] == "clang" || type[depth] == "all") {
@@ -151,7 +153,10 @@ function statement(s,    n, i, v, lang, flag, who, skipped) {
   else own[who, lang] = own[who, lang] " " flag
 }
 
-BEGIN { LIT = "(\"[^\"$]*\"|'[^']*')" }
+BEGIN {
+  LIT = "(\"[^\"$]*\"|'[^']*')"
+  DOTTED = "(^|[^A-Za-z0-9_])(sources?|exportedHeaders)[ \t]*[.[]"
+}
 
 FNR == 1 {
   module = base = FILENAME
