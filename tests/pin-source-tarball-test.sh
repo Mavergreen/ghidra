@@ -95,7 +95,6 @@ grep -v '^SRC_SHA256=' "$T/stale" > "$T/bad"; cp "$T/bad" "$V"
 run; want 1 "no SRC_SHA256 line"
 cmp -s "$T/bad" "$V" || fail "no SRC_SHA256 line: wrote the pin file"
 
-# A shipyard from before these scripts is named as such, not reported as a failed fetch
 mkdir "$T/old"; cp "$T/shipyard/mavericks_fetch.sh" "$T/old/"; cp "$T/stale" "$V"
 rc=0
 TMPDIR="$T/tmp" SHIPYARD_SCRIPTS="$T/old" sh "$R/scripts/pin-source-tarball.sh" > "$T/out" 2>&1 || rc=$?

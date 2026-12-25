@@ -44,8 +44,7 @@ build() {  # build <program>
   cflags="$CFLAGS$(flags_of "$prog" c)"
   cxxflags="$CXXFLAGS$(flags_of "$prog" cpp)"
   # platform: clang 22 warns (-Wdeprecated-non-prototype, its only warning here) on upstream's K&R C in the
-  #           demanglers; the flag leaves the programs' bytes as they were (sha256 compared on 10.9.5). It
-  #           is not in natives.list, which holds upstream's recipe and nothing else.
+  #           demanglers; the flag leaves the programs' bytes as they were (sha256 compared on 10.9.5).
   case $prog in demangler_gnu_*) cflags="$cflags -Wno-deprecated-non-prototype" ;; esac
   link=$CC
   n=1000

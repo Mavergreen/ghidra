@@ -32,8 +32,6 @@ done
 "$OTOOL" -L "$GHIDRA_NATIVES/sleigh" > "$T/loads"
 if grep -q 'libz' "$T/loads"; then fail "sleigh loads libz; it must use the bundled zlib"; fi
 
-# The bytes do not depend on where the source was extracted: every upstream path a program records (an
-# assert's __FILE__) is under /ghidra-src, and none names GHIDRA_SRC
 roots=
 if [ -n "${GHIDRA_SRC:-}" ]; then
   roots="$(cd "$GHIDRA_SRC" && pwd) $(cd "$GHIDRA_SRC" && pwd -P)" || fail "no source tree $GHIDRA_SRC"
@@ -47,8 +45,7 @@ for p in $PROGRAMS; do
     if grep -qF "$r" "$T/$p.strings"; then fail "$p records the source tree $r"; fi
   done
 done
-# lzfse records such paths; without one the check above would pass on anything
-grep -q '^/ghidra-src/Ghidra/' "$T/lzfse.strings" || fail "lzfse records no /ghidra-src path"
+grep -q '^/ghidra-src/Ghidra/' "$T/lzfse.strings" || fail "lzfse records no /ghidra-src path, so the path check above would pass on anything"
 
 if [ "$(uname -s)" != Darwin ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
   echo "natives-test: PASS (static half only: not an Intel Mac, so nothing was run)"

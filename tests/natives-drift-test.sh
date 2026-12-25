@@ -35,7 +35,6 @@ case $rc in
   *) fail "could not read the Gradle files under $GHIDRA_SRC or build/natives.list" ;;
 esac
 
-# What compare could not read is not reported as drift
 rc=0; compare "$T/absent" > "$T/report" 2>&1 || rc=$?
 [ "$rc" = 2 ] || fail "missing Gradle files: compare exited $rc, not 2"
 rc=0; ( diff() { return 2; }; compare "$GHIDRA_SRC" ) > "$T/report" 2>&1 || rc=$?
@@ -74,10 +73,8 @@ drifts "$CLANG" 'if (b.targetPlatform.operatingSystem.macOsX) { b.cppCompiler.ar
 drifts "$CLANG" 'b.linker.args "-lz"' '^> ? .* b\.linker\.args "-lz"$'
 drifts "$CLANG" 'b.cppCompiler.args "-DA", extra' '^> ? .* b\.cppCompiler\.args "-DA", extra$'
 
-# A statement before "source {" leaves the block recognised: it is the only line that differs
 drifts 'cpp {' 'builtBy yaccFirst' '^> ? .* builtBy yaccFirst$'
 if grep -q '^<' "$T/report"; then fail "a statement before source { lost records: $(cat "$T/report")"; fi
-# A dotted path adds sources with no sources{} block
 SPEC='decompile(NativeExecutableSpec) {'
 drifts "$SPEC" 'sources.cpp.source.include "dotted.cc"' '^> ? .* sources\.cpp\.source\.include "dotted\.cc"$'
 drifts "$SPEC" 'sources.cpp.source {\n include "dotted.cc"\n }' '^> ? .* sources\.cpp\.source$'
