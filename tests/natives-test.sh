@@ -32,17 +32,17 @@ done
 "$OTOOL" -L "$GHIDRA_NATIVES/sleigh" > "$T/loads"
 if grep -q 'libz' "$T/loads"; then fail "sleigh loads libz; it must use the bundled zlib"; fi
 
-roots=
+src_logical= src_physical=
 if [ -n "${GHIDRA_SRC:-}" ]; then
-  roots="$(cd "$GHIDRA_SRC" && pwd) $(cd "$GHIDRA_SRC" && pwd -P)" || fail "no source tree $GHIDRA_SRC"
+  src_logical="$(cd "$GHIDRA_SRC" && pwd)" && src_physical="$(cd "$GHIDRA_SRC" && pwd -P)" || fail "no source tree $GHIDRA_SRC"
 fi
 for p in $PROGRAMS; do
   LC_ALL=C tr -c '[:print:]' '\n' < "$GHIDRA_NATIVES/$p" > "$T/$p.strings"
   if grep -E '/(Ghidra/Features|GPL/DemanglerGnu)/' "$T/$p.strings" | grep -v '^/ghidra-src/' > "$T/bad"; then
     fail "$p records source paths not under /ghidra-src: $(head -3 "$T/bad")"
   fi
-  for r in $roots; do
-    if grep -qF "$r" "$T/$p.strings"; then fail "$p records the source tree $r"; fi
+  for r in "$src_logical" "$src_physical"; do
+    if [ -n "$r" ] && grep -qF -e "$r" "$T/$p.strings"; then fail "$p records the source tree $r"; fi
   done
 done
 grep -q '^/ghidra-src/Ghidra/' "$T/lzfse.strings" || fail "lzfse records no /ghidra-src path, so the path check above would pass on anything"
