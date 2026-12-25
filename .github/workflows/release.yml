@@ -163,9 +163,6 @@ jobs:
             --channel-title "Ghidra for Mavericks" --version "$V" \
             --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$V/ghidra-$V.pkg" \
             --notes-file "$DIST/RELEASE_NOTES.md" --pkg "$DIST/ghidra-$V.pkg" --min-os 10.9.5
-      - name: The feed is an upgrade
-        if: needs.version-check.outputs.publish == 'yes'
-        run: sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast "$DIST/ghidra.xml" --version "$V"
       - name: Unsigned stand-in feed (never published)
         if: needs.version-check.outputs.publish != 'yes'
         run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" "$DIST" "$V"
@@ -175,6 +172,9 @@ jobs:
           facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$V" "$GITHUB_WORKSPACE")"
           [ -n "$facts" ] || { echo "::error::artifact-facts.sh printed nothing"; exit 1; }
           printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+      - name: The feed is an upgrade
+        if: needs.version-check.outputs.publish == 'yes'
+        run: sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast "$DIST/ghidra.xml" --version "$V"
       # spec: tests/natives-drift-test.sh, tests/natives-test.sh and tests/package-test.sh -- each skips
       #       without GHIDRA_SRC, GHIDRA_NATIVES or GHIDRA_DIST, which the steps above export
       - name: The repo's tests
