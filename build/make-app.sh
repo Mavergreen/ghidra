@@ -37,11 +37,13 @@ EOT
 grep -q '^MAXMEM_DEFAULT=' "$tree/ghidraRun" || fail "$tree/ghidraRun has no MAXMEM_DEFAULT= line for app/launcher.sh to read"
 
 app="$dest/$name"
-made=
-undo() {  # a failed run leaves no product directory, and TREE where it was
+made=; had_root=
+[ ! -d "$root" ] || had_root=yes
+undo() {  # a failed run leaves no product directory, no ROOT it created, and TREE where it was
   [ -z "$made" ] || return 0
   if [ -d "$app/Contents/Resources/ghidra" ]; then mv "$app/Contents/Resources/ghidra" "$tree"; fi
   rm -rf "$dest"
+  if [ -z "$had_root" ] && [ -d "$root" ]; then rmdir "$root"; fi
 }
 trap undo EXIT
 trap 'exit 1' HUP INT TERM

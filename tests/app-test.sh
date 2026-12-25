@@ -118,7 +118,7 @@ JDK_JAVA_OPTIONS=-Dz \"-Xdock:icon=$APP/Contents/Resources/ghidra.icns\"") ;;
 cp "$TREE/ghidraRun" "$T/ghidraRun.orig"
 maxmem_is() {  # maxmem_is <want> [<VAR=value>...]
   want=$1; shift
-  got="$(unset GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM; cd / && env "$@" "$x")" || fail "the launcher failed"
+  got="$(unset MAXMEM_DEFAULT GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM; cd / && env "$@" "$x")" || fail "the launcher failed"
   case "$got" in *"
 [Ghidra]
 [$want]
@@ -128,6 +128,17 @@ for v in 5G '"5G"' "'5G'" '5G  # five'; do
   sed "s/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=$(printf %s "$v")/" "$T/ghidraRun.orig" > "$TREE/ghidraRun"
   maxmem_is 5G
 done
+edited() {  # edited <want> <sed script for upstream's MAXMEM_DEFAULT= line>
+  sed "$2" "$T/ghidraRun.orig" > "$TREE/ghidraRun"
+  maxmem_is "$1"
+}
+edited 4G 's/^MAXMEM_DEFAULT=$/  MAXMEM_DEFAULT=4G/'
+edited 4G 's/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=4G;/'
+edited '4 G' "s/^MAXMEM_DEFAULT=\$/MAXMEM_DEFAULT='4 G'/"
+edited '' '/^MAXMEM_DEFAULT=$/d'
+edited '' 's/^MAXMEM_DEFAULT=$/# MAXMEM_DEFAULT=9G/'
+edited 4G 's/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=4G\
+  # MAXMEM_DEFAULT=9G/'
 maxmem_is 3G GHIDRA_MAXMEM=3G
 maxmem_is 2G GHIDRA_MAXMEM=3G GHIDRA_GUI_MAXMEM=2G
 cp "$T/ghidraRun.orig" "$TREE/ghidraRun"
@@ -232,6 +243,7 @@ for line in MAXMEM_DEFAULT= GHIDRA_MAXMEM= GHIDRA_GUI_MAXMEM= VMARG_LIST=; do
 done
 
 left_nothing() {  # left_nothing <what>: a failed make-app leaves the staged tree and no product directory
+  [ ! -e "$T/partial root" ] || fail "$1: the ROOT that make-app created was left"
   [ ! -e "$T/partial root/ghidra-1" ] && [ ! -L "$T/partial root/ghidra-1" ] || fail "$1: a partial product directory was left"
   [ -f "$T/partial/ghidraRun" ] || fail "$1: the staged tree is gone"
 }
@@ -243,5 +255,8 @@ ico "$T/partial/support/ghidra.ico" "$T/png128"
 mkdir "$T/no ln"; printf '#!/bin/sh\nexit 1\n' > "$T/no ln/ln"; chmod 755 "$T/no ln/ln"
 if PATH="$T/no ln:$PATH" sh "$REPO/build/make-app.sh" "$T/partial" "$T/partial root" 1 2> "$T/e"; then fail "a failing ln went unnoticed"; fi
 left_nothing "failing ln"
+mkdir "$T/partial root"
+if PATH="$T/no ln:$PATH" sh "$REPO/build/make-app.sh" "$T/partial" "$T/partial root" 1 2> "$T/e"; then fail "a failing ln went unnoticed"; fi
+[ -d "$T/partial root" ] && [ -z "$(ls -A "$T/partial root")" ] || fail "a ROOT that existed before was not left as it was"
 
 echo "app-test: PASS"
