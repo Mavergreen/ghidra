@@ -24,11 +24,27 @@ done
 for f in support/launch.sh support/ghidra.ico; do
   [ -f "$tree/$f" ] || fail "no $f in $tree"
 done
-# spec: app/launcher.sh repeats this line of upstream's, so a release that changes it must stop here.
-run='"${SCRIPT_DIR}"/support/launch.sh bg jdk Ghidra "${GHIDRA_GUI_MAXMEM}" "${VMARG_LIST}" ghidra.GhidraRun "$@"'
-grep -qxF -- "$run" "$tree/ghidraRun" || fail "$tree/ghidraRun no longer launches as app/launcher.sh does"
+# spec: app/launcher.sh repeats these lines of upstream's and reads MAXMEM_DEFAULT=, so a release that changes them
+#       must stop here.
+while IFS= read -r line; do
+  grep -qxF -- "$line" "$tree/ghidraRun" || fail "$tree/ghidraRun no longer launches as app/launcher.sh does: it lacks $line"
+done <<'EOT'
+GHIDRA_MAXMEM=${GHIDRA_MAXMEM:=${MAXMEM_DEFAULT}}
+GHIDRA_GUI_MAXMEM=${GHIDRA_GUI_MAXMEM:=${GHIDRA_MAXMEM}}
+VMARG_LIST="${GHIDRA_JAVA_OPTIONS} ${GHIDRA_GUI_JAVA_OPTIONS} "
+"${SCRIPT_DIR}"/support/launch.sh bg jdk Ghidra "${GHIDRA_GUI_MAXMEM}" "${VMARG_LIST}" ghidra.GhidraRun "$@"
+EOT
+grep -q '^MAXMEM_DEFAULT=' "$tree/ghidraRun" || fail "$tree/ghidraRun has no MAXMEM_DEFAULT= line for app/launcher.sh to read"
 
 app="$dest/$name"
+made=
+undo() {  # a failed run leaves no product directory, and TREE where it was
+  [ -z "$made" ] || return 0
+  if [ -d "$app/Contents/Resources/ghidra" ]; then mv "$app/Contents/Resources/ghidra" "$tree"; fi
+  rm -rf "$dest"
+}
+trap undo EXIT
+trap 'exit 1' HUP INT TERM
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bin" "$dest/bin"
 cp "$repo/app/launcher.sh" "$app/Contents/MacOS/launcher"
 chmod 755 "$app/Contents/MacOS/launcher"
@@ -44,3 +60,4 @@ chmod -R go+rX "$app"
 for c in $commands; do
   ln -s "../$name/Contents/Resources/bin/$c" "$dest/bin/$c"
 done
+made=yes

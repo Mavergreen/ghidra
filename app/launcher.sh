@@ -6,8 +6,12 @@
 #       keeps this process for as long as Ghidra runs.
 # spec: finding a JDK is left to Ghidra's own support/launch.sh.
 set -eu
+unset CDPATH
 contents="$(cd "$(dirname "$0")/.." && pwd)"
-maxmem=${GHIDRA_GUI_MAXMEM:-${GHIDRA_MAXMEM:-}}
+# spec: build/make-app.sh -- upstream's ghidraRun offers its MAXMEM_DEFAULT= line for the user to edit, and the
+#       GHIDRA_* variables override it
+default="$(sed -n 's/^MAXMEM_DEFAULT=\([^[:space:]#]*\).*/\1/p' "$contents/Resources/ghidra/ghidraRun" | tail -n 1 | tr -d "\"'")"
+maxmem=${GHIDRA_GUI_MAXMEM:-${GHIDRA_MAXMEM:-$default}}
 vmargs="${GHIDRA_JAVA_OPTIONS:-} ${GHIDRA_GUI_JAVA_OPTIONS:-} "
 # spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "one Dock icon, named Ghidra, with the app's
 #       icon": launch.sh names it with -Xdock:name=Ghidra, and java shows its own icon from the moment
@@ -26,4 +30,11 @@ if [ -n "$q" ]; then
   JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:+$JDK_JAVA_OPTIONS }$q-Xdock:icon=$icon$q"
   export JDK_JAVA_OPTIONS
 fi
+# platform: on 10.9.5 a process LaunchServices started (AppleSpell, seen in ps) carried -psn_0_N, while "open" and
+#           "open -a" passed none to a background-only script bundle; whether Finder passes one to this app is
+#           UNVERIFIED, so it is dropped
+for a; do
+  shift
+  case "$a" in -psn_*) ;; *) set -- "$@" "$a" ;; esac
+done
 exec "$contents/Resources/ghidra/support/launch.sh" fg jdk Ghidra "$maxmem" "$vmargs" ghidra.GhidraRun "$@"

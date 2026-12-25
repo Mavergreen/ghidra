@@ -43,6 +43,10 @@ for w in 32 128 256 512; do png $w > "$T/png$w"; done
 tree() {  # tree <dir>
   mkdir -p "$1/support"
   { printf '#!/bin/sh\necho "$0"\nfor a; do echo "[$a]"; done\nexit 0\n'
+    printf '%s\n' 'MAXMEM_DEFAULT=' \
+      'GHIDRA_MAXMEM=${GHIDRA_MAXMEM:=${MAXMEM_DEFAULT}}' \
+      'GHIDRA_GUI_MAXMEM=${GHIDRA_GUI_MAXMEM:=${GHIDRA_MAXMEM}}' \
+      'VMARG_LIST="${GHIDRA_JAVA_OPTIONS} ${GHIDRA_GUI_JAVA_OPTIONS} "'
     printf '%s\n' '"${SCRIPT_DIR}"/support/launch.sh bg jdk Ghidra "${GHIDRA_GUI_MAXMEM}" "${VMARG_LIST}" ghidra.GhidraRun "$@"'
   } > "$1/ghidraRun"
   for s in launch.sh $SUPPORT_COMMANDS; do
@@ -65,6 +69,8 @@ TREE="$APP/Contents/Resources/ghidra"
 
 closed="$(find "$P" -type d ! -perm -755)"
 [ -z "$closed" ] || fail "directories not world-traversable: $closed"
+closed="$(find "$P" -type f ! -perm -444)"
+[ -z "$closed" ] || fail "files not world-readable: $closed"
 x="$APP/Contents/MacOS/launcher"
 case "$(ls -l "$x")" in -rwxr-xr-x*) ;; *) fail "the launcher is not mode 0755" ;; esac
 
@@ -108,6 +114,36 @@ got="$(cd / && JDK_JAVA_OPTIONS=-Dz "$x")"
 case "$got" in *"
 JDK_JAVA_OPTIONS=-Dz \"-Xdock:icon=$APP/Contents/Resources/ghidra.icns\"") ;;
   *) fail "the caller's JDK_JAVA_OPTIONS is not kept before the icon: $got" ;; esac
+# spec: app/launcher.sh -- ghidraRun's MAXMEM_DEFAULT is the user's to edit, and the environment overrides it
+cp "$TREE/ghidraRun" "$T/ghidraRun.orig"
+maxmem_is() {  # maxmem_is <want> [<VAR=value>...]
+  want=$1; shift
+  got="$(unset GHIDRA_MAXMEM GHIDRA_GUI_MAXMEM; cd / && env "$@" "$x")" || fail "the launcher failed"
+  case "$got" in *"
+[Ghidra]
+[$want]
+"*) ;; *) fail "with MAXMEM_DEFAULT edited and '$*', the heap is not '$want': $got" ;; esac
+}
+for v in 5G '"5G"' "'5G'" '5G  # five'; do
+  sed "s/^MAXMEM_DEFAULT=$/MAXMEM_DEFAULT=$(printf %s "$v")/" "$T/ghidraRun.orig" > "$TREE/ghidraRun"
+  maxmem_is 5G
+done
+maxmem_is 3G GHIDRA_MAXMEM=3G
+maxmem_is 2G GHIDRA_MAXMEM=3G GHIDRA_GUI_MAXMEM=2G
+cp "$T/ghidraRun.orig" "$TREE/ghidraRun"
+
+# spec: app/launcher.sh -- a CDPATH must not send the launcher's cd elsewhere or make it print
+got="$(cd "$P" && CDPATH=. "Mavericks Ghidra.app/Contents/MacOS/launcher")" || fail "the launcher failed under CDPATH"
+case "$got" in "$TREE/support/launch.sh
+"*) ;; *) fail "under CDPATH the launcher ran: $got" ;; esac
+
+# spec: app/launcher.sh -- LaunchServices' -psn_ argument is not one of Ghidra's
+got="$(cd / && "$x" -psn_0_12345 "a b" -psn_1_2 c)" || fail "the launcher failed with -psn_ arguments"
+case "$got" in *"[ghidra.GhidraRun]
+[a b]
+[c]
+JDK_JAVA_OPTIONS"*) ;; *) fail "-psn_ arguments reached GhidraRun: $got" ;; esac
+
 if grep -q /usr/local/mavergreen "$x"; then fail "the launcher names /usr/local/mavergreen"; fi
 
 link() {  # link <name> <target>
@@ -184,5 +220,28 @@ tree "$T/again"
 if sh "$REPO/build/make-app.sh" "$T/again" "$T/root dir" 9.9-mavericks.1 2> "$T/e"; then fail "an existing product directory was accepted"; fi
 grep -q 'already exists' "$T/e" || fail "existing: $(cat "$T/e")"
 [ -d "$T/again" ] || fail "existing: the tree was moved"
+
+# spec: build/make-app.sh -- upstream's lines that app/launcher.sh repeats or reads
+for line in MAXMEM_DEFAULT= GHIDRA_MAXMEM= GHIDRA_GUI_MAXMEM= VMARG_LIST=; do
+  tree "$T/drift $line"
+  sed "s/^$line/x$line/" "$T/drift $line/ghidraRun" > "$T/changed"
+  cp "$T/changed" "$T/drift $line/ghidraRun"
+  if sh "$REPO/build/make-app.sh" "$T/drift $line" "$T/drift root" 1 2> "$T/e"; then fail "a ghidraRun without $line was accepted"; fi
+  grep -q ghidraRun "$T/e" || fail "drift $line: $(cat "$T/e")"
+  [ -d "$T/drift $line" ] && [ ! -e "$T/drift root" ] || fail "drift $line: refused, yet something moved"
+done
+
+left_nothing() {  # left_nothing <what>: a failed make-app leaves the staged tree and no product directory
+  [ ! -e "$T/partial root/ghidra-1" ] && [ ! -L "$T/partial root/ghidra-1" ] || fail "$1: a partial product directory was left"
+  [ -f "$T/partial/ghidraRun" ] || fail "$1: the staged tree is gone"
+}
+tree "$T/partial"
+cp "$T/small.ico" "$T/partial/support/ghidra.ico"
+if sh "$REPO/build/make-app.sh" "$T/partial" "$T/partial root" 1 2> "$T/e"; then fail "a bad icon was accepted"; fi
+left_nothing "bad icon"
+ico "$T/partial/support/ghidra.ico" "$T/png128"
+mkdir "$T/no ln"; printf '#!/bin/sh\nexit 1\n' > "$T/no ln/ln"; chmod 755 "$T/no ln/ln"
+if PATH="$T/no ln:$PATH" sh "$REPO/build/make-app.sh" "$T/partial" "$T/partial root" 1 2> "$T/e"; then fail "a failing ln went unnoticed"; fi
+left_nothing "failing ln"
 
 echo "app-test: PASS"
