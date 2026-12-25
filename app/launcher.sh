@@ -8,9 +8,11 @@
 set -eu
 unset CDPATH
 contents="$(cd "$(dirname "$0")/.." && pwd)"
-# spec: build/make-app.sh -- upstream's ghidraRun offers its MAXMEM_DEFAULT= line for the user to edit, and the
-#       GHIDRA_* variables override it
-default="$(sed -n 's/^MAXMEM_DEFAULT=\([^[:space:]#]*\).*/\1/p' "$contents/Resources/ghidra/ghidraRun" | tail -n 1 | tr -d "\"'")"
+# spec: ghidraRun at the root of the Ghidra tree (Contents/Resources/ghidra/ghidraRun) offers its MAXMEM_DEFAULT=
+#       line for the user to edit, and the GHIDRA_* variables override it. The shell evaluates the last such
+#       line, as it would there.
+line="$(grep '^[[:space:]]*MAXMEM_DEFAULT=' "$contents/Resources/ghidra/ghidraRun" | tail -n 1)"
+default="$(set +eu; eval "$line" >/dev/null; printf %s "${MAXMEM_DEFAULT-}")"
 maxmem=${GHIDRA_GUI_MAXMEM:-${GHIDRA_MAXMEM:-$default}}
 vmargs="${GHIDRA_JAVA_OPTIONS:-} ${GHIDRA_GUI_JAVA_OPTIONS:-} "
 # spec: .superpowers/specs/2026-12-22-ghidra-design.md -- "one Dock icon, named Ghidra, with the app's
