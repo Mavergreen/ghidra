@@ -69,6 +69,9 @@ jobs:
               --sha "$GITHUB_SHA" --mode "$as_main_mode" --publishing no --if-merged-publishes "$as_main_publish"
             # spec: shipyard SKILL.md "A green PR means merging it publishes" -- so the PR builds and tests the
             #       version its merge publishes, not the one its own ref derives
+            # spec: release-decision.sh's --as-main header -- it decides this PR's merge commit as of now; if main
+            #       moves first (another merge, a local_release cut), main may publish N+2 where this tested N+1.
+            #       Main's push re-derives the version and re-runs check-release-version.sh on what it publishes.
             if [ "$as_main_publish" = yes ]; then full=$as_main_version; mode=$as_main_mode; fi
           else
             sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product ghidra --version "$full" \
