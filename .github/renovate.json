@@ -10,16 +10,16 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Ghidra (own upstream). Renovate moves TAG alone; .github/workflows/pins-bot.yml then fills ZIP, ZIP_SHA256, DIGEST and SRC_SHA256 on the PR's branch. The match captures the number inside the tag, as extractVersionTemplate does: Renovate writes the extracted version over what it captured, so capturing the whole tag writes TAG=12.3 (measured, Renovate 45.47.6).",
+      "description": "Ghidra (own upstream). Renovate moves TAG alone; .github/workflows/pins-bot.yml then fills ZIP, ZIP_SHA256, DIGEST and SRC_SHA256 on the PR's branch. The match captures the number inside the tag, as extractVersionTemplate does: Renovate writes the extracted version over what it captured, so capturing the whole tag writes TAG=12.3 (measured, Renovate 45.47.6). Both take digits and dots alone, the shape of every upstream release tag (57 of 57, gh api repos/NationalSecurityAgency/ghidra/releases, 2026-12-25), so no other tag text reaches pins-bot.yml.",
       "managerFilePatterns": [
         "/^components/ghidra/version$/"
       ],
       "matchStrings": [
-        "TAG=Ghidra_(?<currentValue>\\S+)_build"
+        "TAG=Ghidra_(?<currentValue>[0-9]+(?:\\.[0-9]+)*)_build"
       ],
       "depNameTemplate": "NationalSecurityAgency/ghidra",
       "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^Ghidra_(?<version>.+)_build$"
+      "extractVersionTemplate": "^Ghidra_(?<version>[0-9]+(?:\\.[0-9]+)*)_build$"
     },
     {
       "customType": "regex",

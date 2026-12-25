@@ -3,7 +3,7 @@
 #   usage: sh tests/renovate-ghidra-manager-test.sh
 #          .github/renovate.json's managers against the pin files they name: the Ghidra one captures the
 #          version inside TAG, reads the same from upstream's tag shape, and writing a new version over
-#          the capture leaves a release tag; clang22's captures the whole pin and compares -mavericks.N.
+#          the capture leaves a release tag, and neither takes tag text that is not a version; clang22's captures the whole pin and compares -mavericks.N.
 # spec: .github/renovate.json; measured with Renovate 45.47.6: a whole-tag capture is rewritten as the bare version
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,12 @@ want="${tag#Ghidra_}"; want="${want%_build}"
 [ "$(extract "$tag" "$ev" version)" = "$want" ] || fail "extractVersionTemplate reads '$(extract "$tag" "$ev" version)' from $tag, not $want"
 [ "$(extract Ghidra_9.8.7_build "$ev" version)" = 9.8.7 ] || fail "extractVersionTemplate on Ghidra_9.8.7_build"
 [ "$(extract 'TAG=Ghidra_9.8.7_build' "$re" currentValue)" = 9.8.7 ] || fail "the match on TAG=Ghidra_9.8.7_build"
+# spec: scripts/pins-bot.sh -- a moved TAG reaches the pins job's shell and pin-ghidra.sh's URLs, so only a
+#       version (digits and dots, as every upstream release tag is) may be read or written there
+for bad in '9.8.7;x' '9.8.7 x' '9.8.7$(x)' '9.8.7/../x' 'x9.8.7' '9..8' '.9.8'; do
+  [ -z "$(extract "TAG=Ghidra_${bad}_build" "$re" currentValue)" ] || fail "the match takes TAG=Ghidra_${bad}_build"
+  [ -z "$(extract "Ghidra_${bad}_build" "$ev" version)" ] || fail "extractVersionTemplate takes Ghidra_${bad}_build"
+done
 moved="$(jq -nr --arg s "$file" --arg re "$re" --arg old "$want" '$s | match($re).captures[0] as $c | .[0:$c.offset] + "99.1" + .[$c.offset + $c.length:]')"
 printf '%s\n' "$moved" | grep -qx 'TAG=Ghidra_99.1_build' || fail "a bump would write: $(printf '%s\n' "$moved" | grep TAG)"
 
