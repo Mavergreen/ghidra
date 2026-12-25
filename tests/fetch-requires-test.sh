@@ -96,6 +96,7 @@ run 'jdk25
 recaulk
 '
 refused "a read error after the first entry" "could not read requires:1"
+grep -qF "stevedore could not read the payload" "$T/out" || fail "a read error: pkg_read.sh's own message was hidden: $(cat "$T/out")"
 unset STUB_READ_FAIL
 rm -f "$T/pkg" "$T/installed"; rc=0
 PATH="$T/bin:$PATH" TMPDIR="$T/tmp" SHIPYARD_SCRIPTS="$S" sh "$REPO/scripts/fetch-requires.sh" "$T/pkg" "$T/deps" \
