@@ -10,8 +10,8 @@
 #                  ZIP_SHA256, DIGEST, SRC_SHA256) differ from those of the commit where this branch left
 #                  <base-ref>; else 1; 2 when git cannot tell (no merge base, a failed diff), never 1.
 #          values  prints the filled pins as ZIP=<name> ZIP_SHA256=<sha256> DIGEST=<commit>
-#                  SRC_SHA256=<sha256>; refuses a ZIP that is not a .zip name of [A-Za-z0-9._-], a DIGEST
-#                  that is not 40 hex digits, or a SHA-256 that is not 64.
+#                  SRC_SHA256=<sha256>; refuses a pin that has not its key's shape (scripts/pin-shape.sh:
+#                  a .zip name of [A-Za-z0-9._-], 40 hex digits, 64).
 #          apply   writes those pins (one to four, each key once) into components/ghidra/version and
 #                  nothing else; refuses another key, a repeated one or a value of the wrong shape before
 #                  writing anything; prints "changed" or "unchanged".
@@ -23,15 +23,7 @@ set -eu
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PINS="$HERE/components/ghidra/version"
 KEYS="ZIP ZIP_SHA256 DIGEST SRC_SHA256"
-hexn() { case "$2" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#2}" -eq "$1" ]; }
-shape() {  # shape <KEY> <VALUE>: the value has its key's shape
-  case "$1" in
-    ZIP) case "$2" in *[!A-Za-z0-9._-]*|[.-]*) return 1 ;; *.zip) return 0 ;; *) return 1 ;; esac ;;
-    DIGEST) hexn 40 "$2" ;;
-    ZIP_SHA256|SRC_SHA256) hexn 64 "$2" ;;
-    *) return 1 ;;
-  esac
-}
+. "$HERE/scripts/pin-shape.sh"
 case "${1:-}" in
   moved)
     [ $# -eq 2 ] || { echo "usage: pins-bot.sh moved <base-ref>" >&2; exit 2; }
@@ -45,7 +37,7 @@ case "${1:-}" in
     out=""
     for k in $KEYS; do
       v="$(sed -n "s/^$k=//p" "$PINS")"
-      shape "$k" "$v" || { echo "pins-bot: components/ghidra/version's $k is '$v', which is not a $k" >&2; exit 1; }
+      pin_shape "$k" "$v" || { echo "pins-bot: components/ghidra/version's $k is '$v', which is not a $k" >&2; exit 1; }
       out="$out${out:+ }$k=$v"
     done
     echo "$out" ;;
@@ -57,7 +49,7 @@ case "${1:-}" in
       case " $KEYS " in *" $k "*) ;; *) echo "pins-bot: '$k' is not a pin it writes ($KEYS)" >&2; exit 1 ;; esac
       case "$seen" in *" $k "*) echo "pins-bot: $k is given more than once" >&2; exit 1 ;; esac
       seen="$seen$k "
-      shape "$k" "$v" || { echo "pins-bot: $k's value '$v' is not a $k" >&2; exit 1; }
+      pin_shape "$k" "$v" || { echo "pins-bot: $k's value '$v' is not a $k" >&2; exit 1; }
       grep -q "^$k=" "$PINS" || { echo "pins-bot: components/ghidra/version has no $k line" >&2; exit 1; }
     done
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/pins-bot.XXXXXX")"

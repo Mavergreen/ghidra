@@ -17,7 +17,7 @@ SHIPYARD_REAL="$(. "$REPO/build/msc.sh" && echo "$SHIPYARD")"
 R="$T/repo"; A="$T/api"; D="$T/dl/Ghidra_9.9_build"
 mkdir -p "$R/scripts" "$R/build" "$R/components/ghidra" "$T/shipyard" "$A/releases/tags" "$A/git/ref/tags" "$A/git/tags" "$D" "$T/tmp" "$T/bin"
 cp "$SHIPYARD_REAL/mavericks_fetch.sh" "$T/shipyard/"
-cp "$REPO/scripts/pin-ghidra.sh" "$R/scripts/"; cp "$REPO/build/msc.sh" "$REPO/build/derive-upstream-version.sh" "$R/build/"
+cp "$REPO/scripts/pin-ghidra.sh" "$REPO/scripts/pin-shape.sh" "$R/scripts/"; cp "$REPO/build/msc.sh" "$REPO/build/derive-upstream-version.sh" "$R/build/"
 # platform: pin-source-tarball.sh fetches and clones; its own test covers it, so a stand-in writes the pin
 cat > "$R/scripts/pin-source-tarball.sh" <<'STUB'
 #!/bin/sh
@@ -91,9 +91,9 @@ refused "no .zip asset" "0 .zip assets" Ghidra_9.9_build
 good; release "$(body "$H")" "$ZIPN" extra.zip
 refused "two .zip assets" "2 .zip assets" "$ZIPN" extra.zip
 good; release "$(body "$H")" 'a b.zip'
-refused "a .zip name a shell would read" "a b.zip"
+refused "a .zip name a shell would read" "a name this will not write: a b.zip"
 good; release "$(body "$H")" 'x$(touch pwned).zip'
-refused "a .zip name with a command in it" "pwned"
+refused "a .zip name with a command in it" 'a name this will not write: x$(touch pwned).zip'
 good; release "$(body "$H" | grep -v 'SHA-256')" "$ZIPN"
 refused "a body without SHA-256" 'SHA-256: `<64 hex>`'
 good; release "$(body "${H}0")" "$ZIPN"

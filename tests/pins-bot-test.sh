@@ -17,7 +17,7 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/pins-bot.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 R="$T/repo"; mkdir -p "$R/scripts" "$R/components/ghidra"
 V="$R/components/ghidra/version"
-cp "$REPO/scripts/pins-bot.sh" "$R/scripts/"; cp "$REPO/components/ghidra/version" "$V"
+cp "$REPO/scripts/pins-bot.sh" "$REPO/scripts/pin-shape.sh" "$R/scripts/"; cp "$REPO/components/ghidra/version" "$V"
 git -C "$R" init -q; git -C "$R" config user.email t@t; git -C "$R" config user.name t
 git -C "$R" add -A; git -C "$R" commit -qm main; git -C "$R" branch -m main
 bot() { ( cd "$R" && sh scripts/pins-bot.sh "$@" ); }

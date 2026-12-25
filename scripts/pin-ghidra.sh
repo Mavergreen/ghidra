@@ -45,6 +45,7 @@ REPOURL="$(pin REPO)"; TAG="$(pin TAG)"
 sh "$HERE/build/derive-upstream-version.sh" > /dev/null || fail "components/ghidra/version's TAG is not usable"
 . "$HERE/build/msc.sh"
 . "$SHIPYARD/mavericks_fetch.sh"
+. "$HERE/scripts/pin-shape.sh"
 T="$(mktemp -d "${TMPDIR:-/tmp}/pin-ghidra.XXXXXX")"
 API="${GHIDRA_API_URL:-https://api.github.com/repos/${REPOURL#https://github.com/}}"
 
@@ -68,11 +69,7 @@ jq -r '.assets[].name | select(endswith(".zip"))' "$T/release.json" > "$T/zips" 
 n="$(wc -l < "$T/zips" | tr -d ' ')"
 [ "$n" = 1 ] || fail "release $TAG has $n .zip assets, not exactly one: $(tr '\n' ' ' < "$T/zips")"
 ZIP="$(cat "$T/zips")"
-# platform: components/ghidra/version is read with `.`, so a name from the network is held to characters
-#           a shell takes literally.
-case "$ZIP" in
-  *[!A-Za-z0-9._-]*|[.-]*) fail "release $TAG's .zip asset has a name this will not write: $ZIP" ;;
-esac
+pin_shape ZIP "$ZIP" || fail "release $TAG's .zip asset has a name this will not write: $ZIP"
 
 jq -r '.body // ""' "$T/release.json" > "$T/body" || fail "could not read $TAG's release body"
 grep -o 'SHA-256: `[0-9a-f]\{64\}`' "$T/body" > "$T/shas" || :
@@ -86,8 +83,7 @@ hops=0
 while :; do
   type="$(json .object.type "$T/obj.json" "the tag $TAG")"
   DIGEST="$(json .object.sha "$T/obj.json" "the tag $TAG")"
-  case "$DIGEST" in *[!0-9a-f]*) fail "tag $TAG does not peel to a commit: '$DIGEST' is no object name" ;; esac
-  [ "${#DIGEST}" = 40 ] || fail "tag $TAG does not peel to a commit: '$DIGEST' is no object name"
+  pin_shape DIGEST "$DIGEST" || fail "tag $TAG does not peel to a commit: '$DIGEST' is no object name"
   case "$type" in
     commit) break ;;
     tag) hops=$((hops + 1)); [ "$hops" -le 5 ] || fail "tag $TAG does not peel to a commit: too many tags of tags"
