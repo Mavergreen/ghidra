@@ -103,9 +103,37 @@ invariants() {  # invariants <workflow>: prints the first one it breaks, and fai
     && ! grep -Eq '^(pins|push):       [a-z-]+: write' "$T/jobs" || { echo "a job's GITHUB_TOKEN is not read-only"; return 1; }
   if grep '^pins:' "$T/jobs" | grep -Eq 'git push|create-github-app-token|PINS_BOT'; then echo "the pins job can write"; return 1; fi
   grep -q '^pins:           persist-credentials: false' "$T/jobs" || { echo "the pins job's checkout persists its credentials"; return 1; }
-  if grep '^push:' "$T/jobs" | grep -Eq 'pin-ghidra|curl|install@|github\.token'; then echo "the push job touches upstream's bytes"; return 1; fi
+  if grep '^push:' "$T/jobs" | grep -q 'github\.token'; then echo "the push job touches upstream's bytes: it reads with github.token"; return 1; fi
+  # spec: .github/workflows/pins-bot.yml's header -- an allowlist, not a denylist: any action or shell line
+  #       the push job gains (wget, gh release download, git fetch, ...) fails until it is added below
+  awk 'function ind(l) { match(l, /^ */); return RLENGTH }
+    /^jobs:$/ { seen = 1; next } seen && /^  [a-z-]+:$/ { j = $1; r = 0; next } j != "push:" { next }
+    r && (/^ *$/ || ind($0) > ri) { if ($0 !~ /^ *$/) { sub(/^ */, ""); print } next }
+    { r = 0 }
+    /^ *(- )?run: *[|>]?-? *$/ { ri = ind($0); r = 1; next }
+    /^ *(- )?(run|uses):/ { sub(/^ *(- )?/, ""); print }' "$1" > "$T/push-lines"
+  : > "$T/push-not"
+  while IFS= read -r l; do
+    case "$l" in
+      "uses: actions/create-github-app-token@"*|"uses: actions/checkout@"*) ;;
+      *) grep -Fqx -- "$l" "$T/push-allowed" || printf '%s\n' "$l" >> "$T/push-not" ;;
+    esac
+  done < "$T/push-lines"
+  _not="$(cat "$T/push-not")"
+  [ -z "$_not" ] || { echo "the push job touches upstream's bytes, or might: not on its allowlist: $_not"; return 1; }
   grep -qx 'push:     needs: pins' "$T/jobs" || { echo "the push job does not need the pins job"; return 1; }
 }
+cat > "$T/push-allowed" <<'ALLOWED'
+set -eu
+# shellcheck disable=SC2086  # spec: scripts/pins-bot.sh apply -- up to four KEY=VALUE words; it refuses any other shape
+applied="$(sh scripts/pins-bot.sh apply $PINS)"
+[ "$applied" = changed ] || { echo "the pin file already holds them"; exit 0; }
+git -c user.name='mavergreen-pins-bot[bot]' -c user.email='342268518+mavergreen-pins-bot[bot]@users.noreply.github.com' \
+commit -q -m 'chore(pins): the zip, commit and source SHA-256 of the moved Ghidra tag' \
+-m 'Written by .github/workflows/pins-bot.yml: its pins job took ZIP and ZIP_SHA256 from the release, checked the downloaded zip hashes to it, peeled the tag to DIGEST, and checked, with git, that the source tarball is that commit'"'"'s tree.' \
+components/ghidra/version
+git push origin "HEAD:refs/heads/$BRANCH"
+ALLOWED
 invariants "$W" > "$T/inv" || fail "pins-bot.yml: $(cat "$T/inv")"
 mutant() {  # mutant <what> <message> <sed script>
   sed "$3" "$W" > "$T/mutant.yml"
@@ -124,6 +152,12 @@ mutant "a pins job that pushes" "the pins job can write" 's|^          echo "pin
 mutant "a pins job with the App's key" "the pins job can write" 's|^          GH_TOKEN: ${{ github.token }}.*|          GH_TOKEN: ${{ secrets.PINS_BOT_PRIVATE_KEY }}|'
 mutant "a push job that runs pin-ghidra.sh" "the push job touches upstream" 's|^          git push origin "HEAD:refs/heads/$BRANCH"$|          sh scripts/pin-ghidra.sh \&\& git push origin "HEAD:refs/heads/$BRANCH"|'
 mutant "a push job that fetches" "the push job touches upstream" 's|^          applied=.*|          curl -fsSL https://example.invalid/x > x|'
+mutant "a push job that wgets" "not on its allowlist: wget" 's|^          set -eu$|          wget https://example.invalid/x|'
+mutant "a push job that fetches upstream with git" "not on its allowlist: git fetch" 's|^          git push origin "HEAD:refs/heads/$BRANCH"$|          git fetch https://github.com/NationalSecurityAgency/ghidra \&\& git push origin "HEAD:refs/heads/$BRANCH"|'
+mutant "a push job step that downloads upstream" "not on its allowlist: run: gh api" 's|^      - uses: actions/checkout@v7$|      - run: gh api repos/NationalSecurityAgency/ghidra/zipball > x\
+      - uses: actions/checkout@v7|'
+mutant "a push job with another action" "not on its allowlist: uses: Mavergreen/shipyard" 's|^      - uses: actions/checkout@v7$|      - uses: Mavergreen/shipyard/.github/actions/install@v1\
+      - uses: actions/checkout@v7|'
 grep -qx '          pins="$(sh scripts/pins-bot.sh fill origin/main)"' "$W" || fail "the pins job does not decide by pins-bot.sh fill"
 grep -qx '          applied="$(sh scripts/pins-bot.sh apply $PINS)"' "$W" || fail "the push job does not see apply's status"
 grep -qx '          permission-contents: write' "$W" && [ "$(grep -c '^ *permission-' "$W")" = 1 ] || fail "the App token is not contents: write alone"
